@@ -265,6 +265,14 @@ public sealed partial class CitySimulation
             // replanned-elsewhere vehicle does not resume old waypoints.
             if(v.Detour.Count>0&&v.Status!=VehicleStatus.Travelling)v.Detour.Clear();
             if(_vehicleMovementBatch==null||operationsDt!=null){
+                // H02: terminal parked bodies without service dependencies have no
+                // operational transition. Evaluate at the canonical turn, not when
+                // building the workset: earlier vehicles may change their state.
+                // Keep the observable fuel reset and detour cleanup above.
+                if(ExperimentalCausalCalendarEnabled&&v.Status==VehicleStatus.Parked&&v.ServicePhase==ServicePhase.None&&v.ServiceShopId==null&&v.PushPath.Count==0&&!IsTow(v)){
+                    v.FuelBurnedLastStep=0;
+                    continue;
+                }
                 if(!PrepareVehicleOperationForMovement(v,operationsDt??dt))continue;
                 _vehicleMovementBatch?.Add(v.Id);
             }else if(!_vehicleMovementBatch.Contains(v.Id)||v.Status!=VehicleStatus.Travelling)continue;
