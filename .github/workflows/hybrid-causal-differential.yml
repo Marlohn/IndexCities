@@ -35,8 +35,8 @@ jobs:
           runner=src/IndexCities.Headless/bin/Release/net8.0/IndexCities.Headless.dll
           dotnet "$runner" hybrid-prepare 42 hybrid-artifacts/input.json | tee hybrid-artifacts/prepare.log
           for arm in A1 B1 B2 A2; do
-            mode=reference
-            if [[ $arm == B* ]]; then mode=calendar; fi
+            mode=calendar
+            if [[ $arm == B* ]]; then mode=workset; fi
             dotnet "$runner" hybrid-run hybrid-artifacts/input.json "$mode" "hybrid-artifacts/$arm" | tee "hybrid-artifacts/$arm.log"
           done
           for i in 1 2 3 4; do
@@ -54,12 +54,13 @@ jobs:
           for arm in results:
               calls=int(results[arm]['loanPhaseCalls'])
               assert calls>0, (arm,calls)
-          assert max(int(results[a]['loanPhaseCalls']) for a in ('B1','B2')) < min(int(results[a]['loanPhaseCalls']) for a in ('A1','A2'))
+          assert all(results[a]['mode']==('workset' if a.startswith('B') else 'calendar') for a in results)
+          assert len({int(v['loanPhaseCalls']) for v in results.values()})==1
           for key in ('wall','cpu','allocatedBytes','loanPhaseCalls'):
               a=sum(float(results[x][key]) for x in ('A1','A2'))/2
               b=sum(float(results[x][key]) for x in ('B1','B2'))/2
               print(f'HYBRID_ABBA metric={key} reference={a:.6f} candidate={b:.6f} ratio={a/b if b else float("inf"):.6f}')
-          print('HYBRID_GATE H01 exact_checkpoints=4 candidate_scope=finance_deadlines macro_target_proven=false')
+          print('HYBRID_GATE H02 exact_checkpoints=4 candidate_scope=vehicle_workset macro_target_proven=false')
           PY
       - name: Gate next architecture on organically grown 100-resident city
         shell: bash
@@ -69,8 +70,8 @@ jobs:
           runner=src/IndexCities.Headless/bin/Release/net8.0/IndexCities.Headless.dll
           dotnet "$runner" hybrid-prepare 42 hybrid-artifacts/organic/input.json organic100 | tee hybrid-artifacts/organic/prepare.log
           for arm in A1 B1 B2 A2; do
-            mode=reference
-            if [[ $arm == B* ]]; then mode=calendar; fi
+            mode=calendar
+            if [[ $arm == B* ]]; then mode=workset; fi
             dotnet "$runner" hybrid-run hybrid-artifacts/organic/input.json "$mode" "hybrid-artifacts/organic/$arm" | tee "hybrid-artifacts/organic/$arm.log"
           done
           for i in 1 2 3 4; do
@@ -87,6 +88,8 @@ jobs:
               r[arm]=dict(x.split('=',1) for x in line.split()[1:])
           for arm in r:
               assert int(r[arm]['initialAlive'])>=100
+              assert r[arm]['mode']==('workset' if arm.startswith('B') else 'calendar')
+          assert len({int(v['loanPhaseCalls']) for v in r.values()})==1
           for key in ('wall','cpu','allocatedBytes','loanPhaseCalls'):
               a=sum(float(r[x][key]) for x in ('A1','A2'))/2
               b=sum(float(r[x][key]) for x in ('B1','B2'))/2
