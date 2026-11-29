@@ -127,12 +127,14 @@ static class HybridCompare
 
     public static int Run(string[] args)
     {
-        if (args.Length != 3 || args[1] is not ("reference" or "calendar"))
-            throw new ArgumentException("hybrid-run <save> reference|calendar <output-directory>");
-        var candidate = args[1] == "calendar";
+        if (args.Length != 3 || args[1] is not ("reference" or "calendar" or "workset"))
+            throw new ArgumentException("hybrid-run <save> reference|calendar|workset <output-directory>");
+        var candidate = args[1] != "reference";
+        var workset = args[1] == "workset";
         Directory.CreateDirectory(args[2]);
         var sim = CitySimulation.FromJson(File.ReadAllText(args[0]));
         sim.ExperimentalCausalCalendarEnabled = candidate;
+        sim.ExperimentalVehicleWorksetEnabled = workset;
         long calls = 0, rebuilds = 0, alloc = 0;
         double wall = 0, cpu = 0;
         int initialAlive = sim.State.Citizens.Count(c=>c.Alive);
@@ -169,6 +171,7 @@ static class HybridCompare
             {
                 sim = CitySimulation.FromJson(File.ReadAllText(file));
                 sim.ExperimentalCausalCalendarEnabled = candidate;
+                sim.ExperimentalVehicleWorksetEnabled = workset;
             }
         }
         if (calls == 0) throw new InvalidOperationException("No real loan callback exercised");
