@@ -230,6 +230,8 @@ public sealed partial class CitySimulation
         if(v.Route.Count==0||v.Route.Any(id=>!_roads.ContainsKey(id))){v.Status=VehicleStatus.Waiting;v.Cause="Rota interrompida; aguarda ligação viária";return false;}
         return true;
     }
+    // Independent experimental switch: finance remains a separate causal cut.
+    public bool ExperimentalVehicleWorksetEnabled { get; set; }
     void MoveVehiclesUnsplit(double dt,double? operationsDt=null)
     {
         // Release a passed junction even while a vehicle waits at the next one.
@@ -240,7 +242,7 @@ public sealed partial class CitySimulation
         // another body may have changed a non-admitted vehicle in the last slice.
         // Select the live reservation workset, including legacy orphan timestamps.
         // Both cleanup methods are no-ops outside these predicates; preserve list order.
-        if(ExperimentalCausalCalendarEnabled&&_vehicleMovementBatch!=null){
+        if(ExperimentalVehicleWorksetEnabled&&_vehicleMovementBatch!=null){
             // The same reservation predicates apply at the operation boundary:
             // dispatch may change later, but cleanup precedes every operation.
             foreach(var vehicle in State.Vehicles){
@@ -256,7 +258,7 @@ public sealed partial class CitySimulation
         // admitted body (even if its status changed) and every outstanding detour
         // for the canonical cleanup below. Other bodies remain in State.Vehicles
         // for collision, service and reservation queries; only dispatch is reduced.
-        var ordered=ExperimentalCausalCalendarEnabled&&_vehicleMovementBatch!=null&&operationsDt==null
+        var ordered=ExperimentalVehicleWorksetEnabled&&_vehicleMovementBatch!=null&&operationsDt==null
             ?State.Vehicles.Where(v=>_vehicleMovementBatch.Contains(v.Id)||v.Detour.Count>0).ToArray()
             :State.Vehicles.ToArray();
         Array.Sort(ordered,static (a,b)=>a.WaitingSince.CompareTo(b.WaitingSince) is var c and not 0?c:a.Id.CompareTo(b.Id));
@@ -269,7 +271,7 @@ public sealed partial class CitySimulation
                 // operational transition. Evaluate at the canonical turn, not when
                 // building the workset: earlier vehicles may change their state.
                 // Keep the observable fuel reset and detour cleanup above.
-                if(ExperimentalCausalCalendarEnabled&&v.Status==VehicleStatus.Parked&&v.ServicePhase==ServicePhase.None&&v.ServiceShopId==null&&v.PushPath.Count==0&&!IsTow(v)){
+                if(ExperimentalVehicleWorksetEnabled&&v.Status==VehicleStatus.Parked&&v.ServicePhase==ServicePhase.None&&v.ServiceShopId==null&&v.PushPath.Count==0&&!IsTow(v)){
                     v.FuelBurnedLastStep=0;
                     continue;
                 }
