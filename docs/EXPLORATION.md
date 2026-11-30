@@ -67,6 +67,7 @@ Os estados são agregados por documento. Em material parcialmente revisado, cons
 | [Cache da simulação](exploration/simulation-cache-feasibility.md) | PENDENTE | Viabilidade, equivalência causal, invalidação e custo líquido a medir. |
 | [Testes, diagnóstico e reprodução](exploration/testing-debugging-reproducibility.md) | PENDENTE | Invariantes, reprodução, cobertura semântica e cenários adversariais. |
 | [Benchmark do gênero](exploration/genre-benchmark.md) | PENDENTE | Referência comparativa recorrente de jogos e sistemas urbanos reais. |
+| [Desempenho de city builders e trânsito microscópico (30/11/2026)](exploration/city-builders-performance-benchmark-2026-11.md) | PENDENTE | CityRT, Simhood, Civitas, A/B Street e literatura; benchmarks, limites de equivalência e confronto com PR51–58. |
 | [IA para decisões e desenvolvimento](exploration/ai-decision-systems.md) | PENDENTE | Pesquisa de alternativas; não adota dependências nem uma IA no núcleo. |
 | [Processo e ferramentas](exploration/development-process.md) | PARCIALMENTE REVISADO | Histórico/raciocínio de workflow; regras atuais pertencem ao AGENTS. |
 | [Lições de experiência anterior](exploration/lessons-from-earlier-experiment.md) | PENDENTE | Nota autossuficiente; sem permissão para consultar ou reutilizar a origem. |
