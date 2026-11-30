@@ -46,6 +46,8 @@ A [V1 aprovada](SPEC.md#v1--primeira-versão-jogável-integrada-escopo-aprovado-
 
 ## Explorações temáticas
 
+- [Reconstrução e desenvolvimento contínuo (PR60)](exploration/reconstruction-plan.md) — planejamento e evidências; autoridade operacional e estrutural registrada em AGENTS/ARCHITECTURE, não nesta exploração.
+
 Os estados são agregados por documento. Em material parcialmente revisado, consultar também os estados por seção. As decisões vigentes são encontradas nas fontes canônicas; propostas antigas podem estar superadas.
 
 | Domínio | Revisão humana | Escopo / estado |

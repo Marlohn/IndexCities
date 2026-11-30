@@ -22,6 +22,10 @@ Ela deve continuar pequena. Novas camadas, frameworks, assemblies ou abstraçõe
 
 ---
 
+## Frente de reconstrução da execução causal — autorização 2026-11-30
+
+Na branch PR60, o responsável autorizou a proposta de reconstrução contínua em [e337e66](https://github.com/Marlohn/IndexCities/blob/e337e6654e5e5ef79c529a998276f9a3ac3ee502/docs/exploration/reconstruction-plan.md). A direção é substituir trabalho repetitivo por execução causal eficiente, com núcleo C# independente do Godot e monólito modular mantidos. Um módulo candidato `IndexCities.Next` pode evoluir dentro do mesmo produto, sem trocar o núcleo ativo até integração comprovada e aprovação de substituição. O antigo continua referência. Reutilizar código compatível do próprio jogo. Eventos discretos, intervalos exatos, dados compactos e atualização física local são candidatos; escolher por custo integrado e equivalência. O primeiro corte introduz tempo inteiro em microssegundos (mesma escala existente), uma agenda determinística simples e movimento contínuo consultável em segmentos livres com chegada causal; esta é uma primitiva limitada, não trânsito completo nem autorização de gameplay novo. A economia só confirma efeitos após presença real e capacidade/estoque/saldo válidos. O teste inicial usa parâmetros explícitos de fixture, não tuning oficial. Não adotar segunda economia ou calendário. Evoluir prontamente para conflitos físicos, estoque e regras reais e integração com o jogo. Preservar as quantidades fixas aprovadas, identidade, ordem causal, históricos e saves. A alternativa pode ser substituída pelo arquiteto com evidência, respeitando as fronteiras e SPEC; registrar alterações estruturais antes do código.
+
 ## Objetivos
 
 A arquitetura deve permitir que:

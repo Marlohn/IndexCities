@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "branch": "reconstrucao/plano-motor-causal",
+  "diary": {
+    "issue": 60
+  },
+  "lease": null,
+  "lastValidatedCode": null,
+  "pendingCode": "derive from Git",
+  "task": {
+    "id": "causal-first",
+    "goal": "Implementar primitiva temporal e chegada física causal consultável, com teste de disputa de estoque e transação presencial",
+    "spec": [
+      "docs/spec/mundo-tempo-saves.md",
+      "docs/spec/populacao.md"
+    ],
+    "acceptance": "CI build/test do corte; não declarar jogo integrado nem 10k",
+    "next": "Conferir CI e ampliar para ciclo real de compra, transporte para domicílio e conflitos físicos; reaproveitar regras do núcleo antigo."
+  },
+  "blocker": null,
+  "notes": "Autorizado 2026-11-30. Aguardar código inicial; SHA pendente derivado do histórico."
+}

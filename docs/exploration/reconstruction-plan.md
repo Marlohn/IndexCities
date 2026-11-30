@@ -1,6 +1,6 @@
 # IndexCities — desenvolvimento contínuo e autônomo
 
-**Revisão:** 2026-11-30, proteção da autocorreção, integridade da memória e recuperação de execução, após validação operacional isolada. Proposta, ainda sem autorização para implementar ou reativar timers. Branch única: reconstrucao/plano-motor-causal. Base histórica: main cfa7a983338cbe43996619123f571509cec73380.
+**Revisão:** 2026-11-30, proteção da autocorreção, integridade da memória e recuperação de execução, após validação operacional isolada. Execução autorizada pelo responsável em 2026-11-30; configuração e implementação nesta branch, sem merge. Branch única: reconstrucao/plano-motor-causal. Base histórica: main cfa7a983338cbe43996619123f571509cec73380.
 
 ## Mandato — o que importa
 
@@ -10,7 +10,7 @@ Construir o IndexCities: jogo profundo, divertido e responsivo, com pelo menos 1
 
 Direção inicial, não dogma: reconstruir a execução do núcleo, mantendo Godot/C# inicialmente, aproveitando regras, código, testes e assets que funcionam. Eventos, intervalos exatos, dados compactos, execução localizada e paralelismo são candidatos, não obrigação de arquitetura. Selecionar pelo custo integrado e fidelidade; abandonar se evidência indicar caminho melhor.
 
-Autoridade: [AGENTS](../../AGENTS.md), [SPEC](../SPEC.md), [ARCHITECTURE](../ARCHITECTURE.md). Registrar decisões estruturais autorizadas antes do código. Não criar regra/escopo, falsificar economia, trânsito, população ou história, alterar main/PRs antigas, fazer merge/release ou reativar pausa humana sem autorização. Bloquear apenas dependência de decisão realmente indelegável e continuar trabalho independente. Não depender de Orca, API paga, worker externo, sessão aberta ou computador do responsável. A autorização deste plano não é autorização de implementação.
+Autoridade: [AGENTS](../../AGENTS.md), [SPEC](../SPEC.md), [ARCHITECTURE](../ARCHITECTURE.md). Registrar decisões estruturais autorizadas antes do código. Não criar regra/escopo, falsificar economia, trânsito, população ou história, alterar main/PRs antigas, fazer merge/release ou reativar pausa humana sem autorização. Bloquear apenas dependência de decisão realmente indelegável e continuar trabalho independente. Não depender de Orca, API paga, worker externo, sessão aberta ou computador do responsável. O responsável autorizou a implementação e reativação dos cinco timers em 2026-11-30.
 
 ## Limites invariáveis da autocorreção
 
@@ -50,7 +50,7 @@ O problema observado é perda de conhecimento e de continuidade entre execuçõe
 
 ## Coordenação verificável — detalhes de implementação
 
-Após autorização inicial, preparar workflow, estado persistente e proteção de publicação, executar primeiro código útil e reconfigurar os cinco timers existentes para a branch correta. Preservar seus IDs e igualdade dos quatro. Horários escalonados não são mutex. Nenhuma aprovação de avanço após preparação. Usar a [PR draft #60](https://github.com/Marlohn/IndexCities/pull/60), já aberta exclusivamente para planejamento, como registro de evidências e contestações, não outra frente nem pedido de merge. Conferir head exato e estado; não abrir duplicata.
+Autorização inicial concedida em 2026-11-30: preparar workflow, estado persistente e proteção de publicação, executar primeiro código útil e reconfigurar os cinco timers existentes para a branch correta. Preservar seus IDs e igualdade dos quatro. Horários escalonados não são mutex. Nenhuma aprovação de avanço após preparação. Usar a [PR draft #60](https://github.com/Marlohn/IndexCities/pull/60), já aberta exclusivamente para planejamento, como registro de evidências e contestações, não outra frente nem pedido de merge. Conferir head exato e estado; não abrir duplicata.
 
 ### Reserva e publicação
 
