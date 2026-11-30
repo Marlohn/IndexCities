@@ -19,7 +19,12 @@ jobs:
       - name: Verify exact revision and run causal contract
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          dotnet run --project tests/IndexCities.Next.Smoke/IndexCities.Next.Smoke.csproj -c Release
+          set -o pipefail
+          dotnet run --project tests/IndexCities.Next.Smoke/IndexCities.Next.Smoke.csproj -c Release | tee /tmp/causal.log
+          for marker in NEXT_CAUSAL_SLICE_OK NEXT_DELIVERY_OK NEXT_CONFLICT_REGION_OK; do
+            grep -q "^$marker;" /tmp/causal.log
+          done
+          echo 'All three existing causal contracts executed (partial coverage only).'
   reference-baseline:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -34,3 +39,28 @@ jobs:
         run: dotnet test tests/IndexCities.Simulation.Tests/IndexCities.Simulation.Tests.csproj -c Release --logger "console;verbosity=normal"
       - name: Existing headless build
         run: dotnet build src/IndexCities.Headless/IndexCities.Headless.csproj -c Release
+  operational-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify published state and evidence pointers
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, subprocess
+          s=json.loads(pathlib.Path('.indexcities/work.json').read_text())
+          assert s['branch']=='reconstrucao/plano-motor-causal'
+          assert s['schema']==1 and s['diary']['issue']==60
+          assert s['task']['id'] and s['task']['goal'] and s['task']['acceptance'] and s['task']['next']
+          sha=s.get('lastValidatedCode')
+          if sha:
+              assert re.fullmatch('[0-9a-f]{40}',sha)
+          for p in s['task']['spec']:
+              assert pathlib.Path(p).is_file(), p
+          for p in ['.indexcities/OPERATIONS.md','.indexcities/knowledge.md','.indexcities/EXECUTE.md']:
+              assert pathlib.Path(p).stat().st_size>0
+          print('OP_STATE_OK',s['task']['id'],'lease',s['lease'] is not None,'lastValidatedCode',sha)
+          print('This check is not a proof of timer productivity or simulation completeness.')
+          PY
