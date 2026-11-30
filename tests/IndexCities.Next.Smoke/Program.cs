@@ -75,3 +75,26 @@ Require(motion.TryTravelThrough(2, 0, second, true, crossing, Clear, true), "Sec
 motionClock.AdvanceTo(4 * second);
 Require(crossing.Occupant is null && motion.Position(2) == 0 && motion.TryPurchase(2, 1, 60), "Second arrives physically");
 Console.WriteLine("NEXT_MOTION_CONFLICT_OK; interrupted trajectory retains region; fixture clearance and caller priority only");
+
+ // Regression: clearing a region is not necessarily arriving at home.
+var deliveryClock = new CausalClock(new DateTime(2028, 1, 1));
+var delivery = new PurchaseSlice(deliveryClock, 2, 0);
+delivery.AddPerson(1, 100, 0);
+delivery.TravelToShop(1, 3000, second);
+deliveryClock.AdvanceTo(second);
+Require(delivery.TryPurchase(1, 2, 30), "Purchase before return");
+var foreignRegion = new ConflictRegion(new CausalClock(deliveryClock.Epoch));
+bool rejected = false;
+try { delivery.TryTravelThrough(1, 1000, second, false, foreignRegion, _ => true, true); }
+catch (InvalidOperationException) { rejected = true; }
+Require(rejected && foreignRegion.Occupant is null && deliveryClock.Pending == 0, "Reject foreign clock before mutation");
+var returnRegion = new ConflictRegion(deliveryClock);
+Require(delivery.TryTravelThrough(1, 1000, second, false, returnRegion, _ => true, true), "Intermediate return segment");
+deliveryClock.AdvanceTo(2 * second);
+Require(returnRegion.Occupant is null && delivery.Position(1) == 1000 && delivery.Carried(1) == 2 && delivery.HomeStock(1) == 0, "No delivery at intermediate clearance");
+Require(!delivery.Facts.Any(f => f.Kind == "delivery"), "No fictitious delivery fact");
+delivery.TravelHome(1, second);
+deliveryClock.AdvanceTo(3 * second);
+Require(delivery.HomeStock(1) == 2 && delivery.Carried(1) == 0 && delivery.Stock == 0, "Conservation at actual home");
+Require(delivery.Facts.Count(f => f.Kind == "delivery") == 1 && delivery.Facts.Last().At == 3 * second, "Exactly one delivery at home");
+Console.WriteLine("NEXT_INTERMEDIATE_DELIVERY_OK");

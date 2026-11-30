@@ -115,6 +115,7 @@ public sealed class PurchaseSlice
     {
         ArgumentNullException.ThrowIfNull(region);
         ArgumentNullException.ThrowIfNull(isClear);
+        if (!ReferenceEquals(region.Clock, Clock)) throw new InvalidOperationException("Region must share the causal clock");
         var p = people[id];
         if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm || !isClear(destinationMm))
             throw new InvalidOperationException("Invalid region traversal");
@@ -138,7 +139,7 @@ public sealed class PurchaseSlice
         Clock.Schedule(end, () =>
         {
             if (p.TripVersion != version) return;
-            var delivered = toShop ? 0 : p.Carried;
+            var delivered = !toShop && destinationMm == p.Home ? p.Carried : 0;
             var newStock = checked(HomeStock(id) + delivered);
             p.Position = destinationMm;
             p.Route = null;
@@ -149,7 +150,7 @@ public sealed class PurchaseSlice
                 p.Region = null;
             }
             facts.Add(new(Clock.Now, id, "arrival", 0));
-            if (!toShop && delivered > 0)
+            if (delivered > 0)
             {
                 homeStock[p.Household] = newStock;
                 p.Carried = 0;
@@ -182,6 +183,7 @@ public sealed class ConflictRegion
     private int? occupant;
     public ConflictRegion(CausalClock clock) => this.clock = clock;
     public int? Occupant => occupant;
+    internal CausalClock Clock => clock;
 
     internal bool TryAcquire(int actor)
     {
