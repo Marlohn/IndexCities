@@ -4,7 +4,13 @@
   "diary": {
     "issue": 60
   },
-  "lease": null,
+  "lease": {
+    "token": "7288408602",
+    "owner": "coordenador chat",
+    "base": "043efc2bde132a59e3612bc911852c241e79d761",
+    "expiresAt": "2026-11-30T19:09:04.000Z",
+    "task": "repair-execution"
+  },
   "lastValidatedCode": "4a0319a01e0cffabd2a7727cdbbcca75a6d236c6",
   "pendingCode": "derive from Git",
   "task": {
