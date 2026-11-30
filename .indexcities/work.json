@@ -4,13 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lease": {
-    "token": "7292153352",
-    "owner": "dev",
-    "base": "6bb3e77492c9fcbef6098fae09bb5a2fea8985dd",
-    "expiresAt": "2026-11-30T21:36:00.000Z",
-    "task": "motion-conflict-integration"
-  },
+  "lease": null,
   "lastValidatedCode": "c8bed12621505a43729487b56d794cadb611e9a2",
   "pendingCode": "derive from Git",
   "task": {
@@ -29,5 +23,5 @@
     "next": "Validar CI do corte de trajetória; conectar clearance de corpo/traseira e prioridade real de Mobility.SharedSpace, sem substituir por FIFO."
   },
   "blocker": null,
-  "notes": "Corrigida entrega em destino intermediário e rejeição de região com relógio distinto; contraprovas adicionadas, CI ainda não validado. Próximo: validar CI e conectar prioridade/clearance reais de Mobility.SharedSpace. Reserva 7291452379 recuperada após término comprovado do executor e expiração; diário 7291947256. Priorizar preparação do patch de clearance/prioridade antes de reservar, para evitar nova reserva sem entrega."
+  "notes": "Corrigida entrega em destino intermediário e rejeição de região com relógio distinto; contraprovas adicionadas, CI ainda não validado. Próximo: validar CI e conectar prioridade/clearance reais de Mobility.SharedSpace. Reserva 7291452379 recuperada após término comprovado do executor e expiração; diário 7291947256. Priorizar preparação do patch de clearance/prioridade antes de reservar, para evitar nova reserva sem entrega. Reserva 7292153352 expirada, recuperada no diário 7294828211. Preparar patch antes de reservar; não deixar reserva sem entrega."
 }
