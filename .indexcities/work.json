@@ -5,10 +5,10 @@
     "issue": 60
   },
   "lease": {
-    "token": "7289153974",
+    "token": "7290346150",
     "owner": "dev",
-    "base": "b33fcc77bd77c4d4bbb1e956cb4fbfbab3e85940",
-    "expiresAt": "2026-11-30T19:37:35.000Z",
+    "base": "dafbb5284f0211402cf3d7623ee7b68354950cd3",
+    "expiresAt": "2026-11-30T20:23:44.000Z",
     "task": "motion-conflict-integration"
   },
   "lastValidatedCode": "043efc2bde132a59e3612bc911852c241e79d761",
