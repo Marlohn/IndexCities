@@ -22,3 +22,17 @@ Require(city.Cash(1) + city.Cash(2) + city.ShopCash == 200 && city.ShopCash == 6
 Require(city.Facts.Select(f => f.Kind).SequenceEqual(new[] {"departure","departure","arrival","arrival","purchase"}), "Causal event order");
 Require(city.Facts.Last().At == 2 * second && clock.Pending == 0, "Exact timestamp and empty agenda");
 Console.WriteLine("NEXT_CAUSAL_SLICE_OK; 2 actors; free segments; scarce-stock transaction; partial contract only");
+
+city.TravelHome(1, 2 * second);
+clock.AdvanceTo(3 * second);
+Require(city.HomeStock(1) == 0 && city.Carried(1) == 1, "No delivery in transit");
+city.InterruptTrip(1);
+Require(city.Position(1) == 500, "Interruption preserves position");
+city.TravelHome(1, 2 * second);
+clock.AdvanceTo(4 * second);
+Require(city.HomeStock(1) == 0 && city.Carried(1) == 1 && city.Position(1) == 250, "Stale arrival cannot deliver");
+clock.AdvanceTo(5 * second);
+Require(city.HomeStock(1) == 1 && city.Carried(1) == 0 && city.Position(1) == 0, "Physical delivery");
+Require(city.Stock + city.Carried(1) + city.Carried(2) + city.HomeStock(1) + city.HomeStock(2) == 1, "Material conservation after delivery");
+Require(city.Facts.Count(f => f.Kind == "delivery") == 1 && city.Facts.Last().At == 5 * second, "Exactly one factual delivery");
+Console.WriteLine("NEXT_DELIVERY_OK; interruption and stale arrival counterexample");

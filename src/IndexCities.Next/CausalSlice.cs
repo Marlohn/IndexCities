@@ -58,12 +58,16 @@ public sealed class PurchaseSlice
     private sealed class Person
     {
         public long Cash;
+        public long Home;
+        public int Household;
+        public long TripVersion;
         public long Carried;
         public bool AtShop;
         public FreeSegment? Route;
         public long Position;
     }
     private readonly Dictionary<int, Person> people = new();
+    private readonly Dictionary<int, long> homeStock = new();
     private readonly List<Fact> facts = new();
     public CausalClock Clock { get; }
     public long Stock { get; private set; }
@@ -76,10 +80,10 @@ public sealed class PurchaseSlice
         Stock = stock;
         ShopCash = shopCash;
     }
-    public void AddPerson(int id, long cash, long originMm)
+    public void AddPerson(int id, long cash, long originMm, int? household = null)
     {
         if (cash < 0) throw new ArgumentOutOfRangeException(nameof(cash));
-        people.Add(id, new Person { Cash = cash, Position = originMm });
+        people.Add(id, new Person { Cash = cash, Position = originMm, Home = originMm, Household = household ?? id });
     }
     public long Cash(int id) => people[id].Cash;
     public long Carried(int id) => people[id].Carried;
@@ -90,6 +94,21 @@ public sealed class PurchaseSlice
     }
     public void TravelToShop(int id, long destinationMm, long durationUs)
     {
+        StartTrip(id, destinationMm, durationUs, true);
+    }
+    public void TravelHome(int id, long durationUs) => StartTrip(id, people[id].Home, durationUs, false);
+    public long HomeStock(int id) => homeStock.GetValueOrDefault(people[id].Household);
+    public void InterruptTrip(int id)
+    {
+        var p = people[id];
+        if (p.Route is null) throw new InvalidOperationException("No active trip");
+        p.Position = Position(id);
+        p.Route = null;
+        p.TripVersion++;
+        facts.Add(new(Clock.Now, id, "interruption", 0));
+    }
+    private void StartTrip(int id, long destinationMm, long durationUs, bool toShop)
+    {
         var p = people[id];
         if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm)
             throw new InvalidOperationException("Invalid free trip");
@@ -97,12 +116,22 @@ public sealed class PurchaseSlice
         p.AtShop = false;
         p.Route = new(p.Position, destinationMm, Clock.Now, end);
         facts.Add(new(Clock.Now, id, "departure", 0));
+        var version = ++p.TripVersion;
         Clock.Schedule(end, () =>
         {
+            if (p.TripVersion != version) return;
+            var delivered = toShop ? 0 : p.Carried;
+            var newStock = checked(HomeStock(id) + delivered);
             p.Position = destinationMm;
             p.Route = null;
-            p.AtShop = true;
+            p.AtShop = toShop;
             facts.Add(new(Clock.Now, id, "arrival", 0));
+            if (!toShop && delivered > 0)
+            {
+                homeStock[p.Household] = newStock;
+                p.Carried = 0;
+                facts.Add(new(Clock.Now, id, "delivery", delivered));
+            }
         });
     }
     public bool TryPurchase(int id, long units, long unitPriceCents)
