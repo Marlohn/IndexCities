@@ -4,13 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lease": {
-    "token": "7288618829",
-    "owner": "dev",
-    "base": "6b42b4b61e2d91f9e10b99ac6a81f333496729d0",
-    "expiresAt": "2026-11-30T19:17:17.000Z",
-    "task": "motion-conflict-integration"
-  },
+  "lease": null,
   "lastValidatedCode": "043efc2bde132a59e3612bc911852c241e79d761",
   "pendingCode": "derive from Git",
   "task": {
@@ -26,8 +20,8 @@
       "src/IndexCities.Simulation/Mobility.SharedSpace.cs"
     ],
     "acceptance": "Contraprova com dois atores: segundo não entra nem chega enquanto primeiro ocupa região; interrupção dentro não libera ocupação; saída física comprovada libera; prioridade escolhida pela regra existente, não FIFO inventado. Declarar recorte e limite traseira/geometria; não confundir com trânsito completo. Próximo corte deve conectar regra real e não criar mais primitiva isolada.",
-    "next": "Inspecionar StartTrip/InterruptTrip e ConflictRegion; integrar aquisição e liberação à mesma trajetória, teste negativo e positivo; depois conectar geometria/prioridade real."
+    "next": "Validar CI do corte de trajetória; conectar clearance de corpo/traseira e prioridade real de Mobility.SharedSpace, sem substituir por FIFO."
   },
   "blocker": null,
-  "notes": "CI 46471648390 validou entrega e ConflictRegion isolada, 434 testes referência. Último avanço 17:17 UTC. Cinco últimas rodadas sem escrita útil e sem erro externo reportado; operação reduzida por lote. Não comprovada causa interna ou automodificação."
+  "notes": "Corte de trajetória publicado com contraprova de interrupção e chegada; prioridade fornecida pelo chamador, geometria fixture, CI pendente."
 }

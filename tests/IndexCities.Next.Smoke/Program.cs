@@ -52,3 +52,26 @@ conflictClock.AdvanceTo(3 * second);
 Require(region.Occupant is null && conflictClock.Pending == 0 &&
     exits.SequenceEqual(new[] {(1, 2 * second), (2, 3 * second)}), "No overlapping occupancy or fictitious exits");
 Console.WriteLine("NEXT_CONFLICT_REGION_OK; exclusive occupancy only; priority and route integration pending");
+
+var motionClock = new CausalClock(new DateTime(2028, 1, 1));
+var motion = new PurchaseSlice(motionClock, 1, 0);
+var crossing = new ConflictRegion(motionClock);
+motion.AddPerson(1, 100, 0);
+motion.AddPerson(2, 100, 2000);
+// Fixture clearance only: not the real vehicle rear/geometry rule.
+bool Clear(long x) => x <= 0 || x >= 2000;
+Require(!motion.TryTravelThrough(2, 0, 2 * second, true, crossing, Clear, false), "Caller priority denies entry");
+Require(motion.TryTravelThrough(1, 2000, 2 * second, true, crossing, Clear, true), "Admitted trajectory");
+motionClock.AdvanceTo(second);
+motion.InterruptTrip(1);
+motionClock.AdvanceTo(2 * second);
+Require(crossing.Occupant == 1 && motion.Position(1) == 1000, "Interrupted body retains region past stale arrival");
+Require(!motion.TryTravelThrough(2, 0, second, true, crossing, Clear, true), "Second actor cannot enter");
+Require(!motion.TryPurchase(2, 1, 60) && motion.Position(2) == 2000, "No fictitious arrival");
+Require(motion.TryTravelThrough(1, 2000, second, true, crossing, Clear, true), "Resume occupied trajectory");
+motionClock.AdvanceTo(3 * second);
+Require(crossing.Occupant is null && motion.Position(1) == 2000, "Release at physical endpoint");
+Require(motion.TryTravelThrough(2, 0, second, true, crossing, Clear, true), "Second enters after clearance");
+motionClock.AdvanceTo(4 * second);
+Require(crossing.Occupant is null && motion.Position(2) == 0 && motion.TryPurchase(2, 1, 60), "Second arrives physically");
+Console.WriteLine("NEXT_MOTION_CONFLICT_OK; interrupted trajectory retains region; fixture clearance and caller priority only");

@@ -65,6 +65,7 @@ public sealed class PurchaseSlice
         public bool AtShop;
         public FreeSegment? Route;
         public long Position;
+        public ConflictRegion? Region;
     }
     private readonly Dictionary<int, Person> people = new();
     private readonly Dictionary<int, long> homeStock = new();
@@ -107,10 +108,27 @@ public sealed class PurchaseSlice
         p.TripVersion++;
         facts.Add(new(Clock.Now, id, "interruption", 0));
     }
-    private void StartTrip(int id, long destinationMm, long durationUs, bool toShop)
+    // Caller supplies an already selected movement and physical clearance predicate.
+    // This slice does not decide junction priority or vehicle geometry.
+    public bool TryTravelThrough(int id, long destinationMm, long durationUs, bool toShop,
+        ConflictRegion region, Func<long, bool> isClear, bool priorityAllows)
+    {
+        ArgumentNullException.ThrowIfNull(region);
+        ArgumentNullException.ThrowIfNull(isClear);
+        var p = people[id];
+        if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm || !isClear(destinationMm))
+            throw new InvalidOperationException("Invalid region traversal");
+        _ = checked(Clock.Now + durationUs);
+        if (p.Region != null && p.Region != region) throw new InvalidOperationException("Occupied region must be cleared first");
+        if (p.Region == null && (!priorityAllows || !region.TryAcquire(id))) return false;
+        p.Region = region;
+        StartTrip(id, destinationMm, durationUs, toShop, region);
+        return true;
+    }
+    private void StartTrip(int id, long destinationMm, long durationUs, bool toShop, ConflictRegion? region = null)
     {
         var p = people[id];
-        if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm)
+        if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm || p.Region != region)
             throw new InvalidOperationException("Invalid free trip");
         long end = checked(Clock.Now + durationUs);
         p.AtShop = false;
@@ -125,6 +143,11 @@ public sealed class PurchaseSlice
             p.Position = destinationMm;
             p.Route = null;
             p.AtShop = toShop;
+            if (region != null)
+            {
+                region.Release(id);
+                p.Region = null;
+            }
             facts.Add(new(Clock.Now, id, "arrival", 0));
             if (!toShop && delivered > 0)
             {
@@ -159,6 +182,18 @@ public sealed class ConflictRegion
     private int? occupant;
     public ConflictRegion(CausalClock clock) => this.clock = clock;
     public int? Occupant => occupant;
+
+    internal bool TryAcquire(int actor)
+    {
+        if (occupant.HasValue) return false;
+        occupant = actor;
+        return true;
+    }
+    internal void Release(int actor)
+    {
+        if (occupant != actor) throw new InvalidOperationException("Wrong region owner");
+        occupant = null;
+    }
 
     public bool TryEnter(int actor, long traversalUs, Action onExit)
     {
