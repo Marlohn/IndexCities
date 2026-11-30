@@ -4,7 +4,13 @@
   "diary": {
     "issue": 60
   },
-  "lease": null,
+  "lease": {
+    "token": "7292153352",
+    "owner": "dev",
+    "base": "6bb3e77492c9fcbef6098fae09bb5a2fea8985dd",
+    "expiresAt": "2026-11-30T21:36:00.000Z",
+    "task": "motion-conflict-integration"
+  },
   "lastValidatedCode": "c8bed12621505a43729487b56d794cadb611e9a2",
   "pendingCode": "derive from Git",
   "task": {
