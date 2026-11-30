@@ -1,0 +1,28 @@
+name: Operational CAS probe
+on:
+  push:
+    branches: ['reconstrucao/validacao-operacional']
+    paths-ignore: ['.indexcities/work.json']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Verify checkout and atomic package
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          work = json.loads(Path('.indexcities/work.json').read_text())
+          probe = json.loads(Path('.indexcities/probe.json').read_text())
+          assert work['token'] == probe['token'] == 'D'
+          assert work['status'] == 'released'
+          print('OPERATIONAL_PROBE_OK', work['token'])
+          PY
