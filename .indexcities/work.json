@@ -4,13 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lease": {
-    "token": "7290346150",
-    "owner": "dev",
-    "base": "dafbb5284f0211402cf3d7623ee7b68354950cd3",
-    "expiresAt": "2026-11-30T20:23:44.000Z",
-    "task": "motion-conflict-integration"
-  },
+  "lease": null,
   "lastValidatedCode": "043efc2bde132a59e3612bc911852c241e79d761",
   "pendingCode": "derive from Git",
   "task": {
@@ -29,5 +23,5 @@
     "next": "Validar CI do corte de trajetória; conectar clearance de corpo/traseira e prioridade real de Mobility.SharedSpace, sem substituir por FIFO."
   },
   "blocker": null,
-  "notes": "Corte de trajetória publicado com contraprova de interrupção e chegada; prioridade fornecida pelo chamador, geometria fixture, CI pendente."
+  "notes": "Corte de trajetória publicado com contraprova de interrupção e chegada; prioridade fornecida pelo chamador, geometria fixture, CI pendente. Reserva 7290346150 recuperada: executor terminou às 20:04:03 UTC sem código, conforme resultado confirmado. Priorizar regressão de entrega em destino intermediário antes de ampliar geometria."
 }
