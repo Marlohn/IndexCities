@@ -1,0 +1,36 @@
+name: PR60 continuous verification
+on:
+  push:
+    branches: ['reconstrucao/plano-motor-causal']
+    paths-ignore: ['.indexcities/work.json', '.indexcities/knowledge.md']
+permissions:
+  contents: read
+jobs:
+  causal-slice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Verify exact revision and run causal contract
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          dotnet run --project tests/IndexCities.Next.Smoke/IndexCities.Next.Smoke.csproj -c Release
+  reference-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Existing engine tests
+        run: dotnet test tests/IndexCities.Simulation.Tests/IndexCities.Simulation.Tests.csproj -c Release --logger "console;verbosity=normal"
+      - name: Existing headless build
+        run: dotnet build src/IndexCities.Headless/IndexCities.Headless.csproj -c Release

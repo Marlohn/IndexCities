@@ -8,15 +8,15 @@
   "lastValidatedCode": null,
   "pendingCode": "derive from Git",
   "task": {
-    "id": "causal-first",
-    "goal": "Implementar primitiva temporal e chegada física causal consultável, com teste de disputa de estoque e transação presencial",
+    "id": "causal-first-review",
+    "goal": "Conferir CI do corte inicial e implementar próximo incremento real: entrega física ao domicílio, estoque familiar e interrupção de viagem; revisar SPEC e código existente antes da mudança",
     "spec": [
       "docs/spec/mundo-tempo-saves.md",
       "docs/spec/populacao.md"
     ],
-    "acceptance": "CI build/test do corte; não declarar jogo integrado nem 10k",
-    "next": "Conferir CI e ampliar para ciclo real de compra, transporte para domicílio e conflitos físicos; reaproveitar regras do núcleo antigo."
+    "acceptance": "Teste de compra só após chegada, entrega só após volta, conservação e contraprovas de bloqueio; nenhuma alegação de trânsito completo ou escala",
+    "next": "Integrar regras existentes e movimento local com conflitos; medir carga comparável cedo."
   },
   "blocker": null,
-  "notes": "Autorizado 2026-11-30. Aguardar código inicial; SHA pendente derivado do histórico."
+  "notes": "Primeiro corte parcial: relógio e agenda, segmentos livres, compra presencial e disputa por último estoque. CI pendente; sem persistência, conflitos, famílias completas, Godot ou 10k. Não transformar fixture em produto completo."
 }

@@ -1,0 +1,24 @@
+using IndexCities.Next;
+static void Require(bool condition, string label)
+{
+    if (!condition) throw new InvalidOperationException(label);
+}
+const long second = 1_000_000;
+var clock = new CausalClock(new DateTime(2028, 2, 28, 23, 59, 59, DateTimeKind.Utc));
+var city = new PurchaseSlice(clock, 1, 0);
+city.AddPerson(1, 100, 0);
+city.AddPerson(2, 100, 2000);
+city.TravelToShop(1, 1000, 2 * second);
+city.TravelToShop(2, 1000, 2 * second);
+Require(!city.TryPurchase(1, 1, 60), "Cannot purchase remotely");
+clock.Schedule(2 * second, () => Require(city.TryPurchase(1, 1, 60), "First present buyer"));
+clock.Schedule(2 * second, () => Require(!city.TryPurchase(2, 1, 60), "Cannot duplicate scarce stock"));
+clock.AdvanceTo(second);
+Require(clock.Calendar == new DateTime(2028, 2, 29, 0, 0, 0, DateTimeKind.Utc), "Leap day");
+Require(city.Position(1) == 500 && city.Position(2) == 1500 && city.Stock == 1, "Position before arrival");
+clock.AdvanceTo(2 * second);
+Require(city.Stock == 0 && city.Carried(1) == 1 && city.Carried(2) == 0, "Material conservation");
+Require(city.Cash(1) + city.Cash(2) + city.ShopCash == 200 && city.ShopCash == 60, "Money conservation");
+Require(city.Facts.Select(f => f.Kind).SequenceEqual(new[] {"departure","departure","arrival","arrival","purchase"}), "Causal event order");
+Require(city.Facts.Last().At == 2 * second && clock.Pending == 0, "Exact timestamp and empty agenda");
+Console.WriteLine("NEXT_CAUSAL_SLICE_OK; 2 actors; free segments; scarce-stock transaction; partial contract only");
