@@ -4,13 +4,8 @@
   "diary": {
     "issue": 60
   },
-  "lease": {
-    "token": 7286009738,
-    "owner": "dev",
-    "baseCode": "4a0319a01e0cffabd2a7727cdbbcca75a6d236c6",
-    "expiresAt": "2026-11-30T17:36:25Z"
-  },
-  "lastValidatedCode": "65cf92b238d12f9ca8a755b600233a051fb98a69",
+  "lease": null,
+  "lastValidatedCode": "4a0319a01e0cffabd2a7727cdbbcca75a6d236c6",
   "pendingCode": "derive from Git",
   "task": {
     "id": "causal-first-review",
@@ -20,8 +15,8 @@
       "docs/spec/populacao.md"
     ],
     "acceptance": "Teste de compra só após chegada, entrega só após volta, conservação e contraprovas de bloqueio; nenhuma alegação de trânsito completo ou escala",
-    "next": "Verificar CI do incremento de entrega; integrar conflitos de movimento e regras existentes, medir carga comparável."
+    "next": "Validar CI do ConflictRegion; conectar admissão e liberação a movimento real usando regras de prioridade existentes, sem FIFO inventado."
   },
   "blocker": null,
-  "notes": "Entrega física parcial, estoque por identidade doméstica e invalidação de chegada interrompida; CI ainda não verificado. Sem trânsito completo, persistência ou escala."
+  "notes": "CI 46464865421 confirmou entrega e interrupção. ConflictRegion implementa exclusão temporal de região física, sem escolher prioridade; ainda não conectado a viagens. Sem prova macro."
 }

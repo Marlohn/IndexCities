@@ -150,3 +150,28 @@ public sealed class PurchaseSlice
         return true;
     }
 }
+
+/// <summary>Exclusive physical conflict region. Admission order is supplied by the
+/// caller's traffic rules; this primitive does not choose priority or routes.</summary>
+public sealed class ConflictRegion
+{
+    private readonly CausalClock clock;
+    private int? occupant;
+    public ConflictRegion(CausalClock clock) => this.clock = clock;
+    public int? Occupant => occupant;
+
+    public bool TryEnter(int actor, long traversalUs, Action onExit)
+    {
+        ArgumentNullException.ThrowIfNull(onExit);
+        if (traversalUs <= 0) throw new ArgumentOutOfRangeException(nameof(traversalUs));
+        if (occupant.HasValue) return false;
+        var end = checked(clock.Now + traversalUs);
+        clock.Schedule(end, () =>
+        {
+            occupant = null;
+            onExit();
+        });
+        occupant = actor;
+        return true;
+    }
+}

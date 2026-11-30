@@ -36,3 +36,19 @@ Require(city.HomeStock(1) == 1 && city.Carried(1) == 0 && city.Position(1) == 0,
 Require(city.Stock + city.Carried(1) + city.Carried(2) + city.HomeStock(1) + city.HomeStock(2) == 1, "Material conservation after delivery");
 Require(city.Facts.Count(f => f.Kind == "delivery") == 1 && city.Facts.Last().At == 5 * second, "Exactly one factual delivery");
 Console.WriteLine("NEXT_DELIVERY_OK; interruption and stale arrival counterexample");
+
+var conflictClock = new CausalClock(new DateTime(2028, 1, 1));
+var region = new ConflictRegion(conflictClock);
+var exits = new List<(int Actor, long At)>();
+Require(region.TryEnter(1, 2 * second, () => exits.Add((1, conflictClock.Now))), "First admitted movement");
+Require(!region.TryEnter(2, second, () => exits.Add((2, conflictClock.Now))), "Conflicting movement cannot enter");
+conflictClock.AdvanceTo(second);
+Require(region.Occupant == 1 && exits.Count == 0, "Physical occupancy persists offscreen");
+Require(!region.TryEnter(2, second, () => exits.Add((2, conflictClock.Now))), "No early admission");
+conflictClock.AdvanceTo(2 * second);
+Require(region.Occupant is null && exits.SequenceEqual(new[] {(1, 2 * second)}), "Release only at exit");
+Require(region.TryEnter(2, second, () => exits.Add((2, conflictClock.Now))), "Caller retries after release");
+conflictClock.AdvanceTo(3 * second);
+Require(region.Occupant is null && conflictClock.Pending == 0 &&
+    exits.SequenceEqual(new[] {(1, 2 * second), (2, 3 * second)}), "No overlapping occupancy or fictitious exits");
+Console.WriteLine("NEXT_CONFLICT_REGION_OK; exclusive occupancy only; priority and route integration pending");
