@@ -4,7 +4,12 @@
   "diary": {
     "issue": 60
   },
-  "lease": null,
+  "lease": {
+    "token": 7286009738,
+    "owner": "dev",
+    "baseCode": "4a0319a01e0cffabd2a7727cdbbcca75a6d236c6",
+    "expiresAt": "2026-11-30T17:36:25Z"
+  },
   "lastValidatedCode": "65cf92b238d12f9ca8a755b600233a051fb98a69",
   "pendingCode": "derive from Git",
   "task": {
