@@ -184,6 +184,9 @@ Require(!realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad
 (physical, physicalSide, physicalMain, physicalNode) = CrossingFixture();
 mainRoad.External = true;
 var originalFuel = mainRoad.FuelUnits;
+// Exact wear per millimetre isolates distance from the engines' rounding per step.
+reference.State.Tuning.ConditionWearPerMetre = physical.State.Tuning.ConditionWearPerMetre = .00001;
+var initialCondition = mainRoad.ConditionUnits;
 mainRoad.Fuel = .05;
 Require(!realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad) &&
     mainRoad.Fuel == .05 && crossingClock.Pending == 0 && realCrossing.Facts.Count == 0,
@@ -201,6 +204,8 @@ physical.Advance(1);
 Require(mainRoad.FuelUnits == physicalMain.FuelUnits && mainRoad.FuelUnits < originalFuel &&
     mainRoad.FuelBurnedLastStepUnits == physicalMain.FuelBurnedLastStepUnits,
     "Materialized crossing uses physical lane fuel for the first second");
+Require(mainRoad.ConditionUnits == physicalMain.ConditionUnits && mainRoad.ConditionUnits < initialCondition,
+    "Condition after one second agrees with physical movement");
 Require(physicalMain.Position.Distance(mainRoad.Position) < .002 &&
     physicalMain.RouteIndex == mainRoad.RouteIndex && physicalMain.IntersectionClaim == physicalNode.Id &&
     physicalSide.Position == sideRoad.Position && physicalMain.WaitingSince == 0 &&
@@ -272,6 +277,7 @@ static (long ReleaseUs, Point Exit) TimedRelease(bool interrupt)
     var slice = new PurchaseSlice(clock, 0, 0);
     slice.AddPerson(main.Id, 0, 0);
     slice.AddPerson(side.Id, 0, 0);
+    var initialCondition = main.ConditionUnits;
     Require(slice.TryTravelStraightJunction(main.Id, city, main), "Start measured traversal");
     if (interrupt)
     {
@@ -294,6 +300,10 @@ static (long ReleaseUs, Point Exit) TimedRelease(bool interrupt)
     var expectedBurn = FixedPoint.Quantize(16 * city.FuelRate(main), FixedPoint.ResourceScale);
     Require(main.FuelUnits == FixedPoint.Quantize(40, FixedPoint.ResourceScale) - expectedBurn &&
         main.FuelBurnedLastStepUnits == expectedBurn, "Stops and repeated materialization charge the path once");
+    var expectedWear = FixedPoint.Quantize(16 * city.State.Tuning.ConditionWearPerMetre, FixedPoint.PointScale);
+    Require(expectedWear > 0 && main.ConditionUnits == Math.Max(0, initialCondition - expectedWear),
+        "Repeated stops and stale arrivals charge wear only for distance driven");
+    Console.WriteLine($"NEXT_JUNCTION_WEAR_OK interrupted={interrupt} wear_units={expectedWear}");
     Console.WriteLine($"NEXT_JUNCTION_FUEL_OK interrupted={interrupt} burned_units={expectedBurn}");
     var release = slice.Facts.Single(f => f.Kind == "arrival").At;
     Require(slice.TryTravelStraightJunction(side.Id, city, side), "Release admits competing vehicle");

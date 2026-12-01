@@ -4,7 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "a19c4cd8a870d0f1144068ebb05ae1317823fdfb",
+  "lastValidatedCode": "05037dd6264b2326e3f752cfc19f55ed35c5d286",
   "pendingCode": "derive from Git",
   "task": {
     "id": "motion-junction-physical-parity",
@@ -20,9 +20,9 @@
       "src/IndexCities.Simulation/Mobility.cs"
     ],
     "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
-    "next": "Ligar a travessia candidata ao despachante headless em uma viagem real de carga, conservando um único dono de relógio e efeitos. Comparar entrega, combustível, desgaste e estado do motorista com a referência; delegar percursos inelegíveis ao motor físico."
+    "next": "Integrar uma entrega com doca no despachante físico headless. Reutilizar a admissão real de BayEntryHold e manter DriveWear, sorteios, trabalho do motorista e descarga no mesmo relógio. Comparar um save com a execução de referência."
   },
   "blocker": null,
-  "notes": "Na base a19c4cd8, CI 46595474607 verde em três jobs. A janela admitia qualquer combustível positivo e não debitava o tanque. O candidato agora usa a taxa física, contabiliza distância materializada e recusa o trecho sem saldo. Falta executar o circuito de carga integrado.",
+  "notes": "Base 05037dd6, CI 46596064857 aprovado. Travessia reta agora debita desgaste em unidades fixas pela distância materializada. Contraprovas: condição física após 1 s e custo total com 24 interrupções. A admissão exclui DockPosition; a previsão isolada também não consome o RNG de DriveWear.",
   "publication": "direct-cas"
 }

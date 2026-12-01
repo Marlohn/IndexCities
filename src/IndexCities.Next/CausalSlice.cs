@@ -72,20 +72,26 @@ public sealed class PurchaseSlice
     }
     private sealed record JunctionLeg(CitySimulation Reference, Vehicle Vehicle, ConflictRegion Region,
         Point Origin, long OriginMm, Point Exit, int NextRouteIndex, long DestinationMm, double Speed,
-        IReadOnlyList<(double Metres, int NextIndex)> Crossings, double FuelPerMetre, long ActiveUs = 0)
+        IReadOnlyList<(double Metres, int NextIndex)> Crossings, double FuelPerMetre, double WearPerMetre, long ActiveUs = 0)
     {
         public long ChargedFuelUnits { get; private set; }
+
+        private long chargedWearUnits;
 
         public long FuelUnitsAt(long positionMm) =>
             FixedPoint.Quantize((positionMm - OriginMm) / 1000.0 * FuelPerMetre, FixedPoint.ResourceScale);
 
-        public void AccountFuel(long positionMm)
+        public void AccountDistance(long positionMm)
         {
             var total = FuelUnitsAt(positionMm);
             var delta = total - ChargedFuelUnits;
             Vehicle.FuelUnits -= delta;
             Vehicle.FuelBurnedLastStepUnits += delta;
             ChargedFuelUnits = total;
+
+            var wear = FixedPoint.Quantize((positionMm - OriginMm) / 1000.0 * WearPerMetre, FixedPoint.PointScale);
+            Vehicle.ConditionUnits = Math.Max(0, Vehicle.ConditionUnits - (wear - chargedWearUnits));
+            chargedWearUnits = wear;
         }
     }
     private readonly Dictionary<int, Person> people = new();
@@ -149,7 +155,7 @@ public sealed class PurchaseSlice
     {
         // Admission alone does not erase the wait. Positive active time on
         // this unobstructed leg means motion, even below pose resolution.
-        leg.AccountFuel(position);
+        leg.AccountDistance(position);
         if (moved) leg.Vehicle.WaitingSince = 0;
         var metres = (position - leg.OriginMm) / 1000.0;
         leg.Vehicle.Position = leg.Origin.MoveTowards(leg.Exit, metres);
@@ -222,7 +228,7 @@ public sealed class PurchaseSlice
 
     // The reference city supplies the planned straight poses and the live admission
     // decision. This candidate owns this local movement; do not advance the reference
-    // loop concurrently. Wear and breakdowns remain in the reference loop.
+    // loop concurrently. Breakdown draws remain in the reference loop.
     public bool TryTravelStraightJunction(int id, CitySimulation reference, Vehicle vehicle)
     {
         var p = people[id];
@@ -244,7 +250,8 @@ public sealed class PurchaseSlice
                 vehicle.FuelUnits < FixedPoint.Quantize(distanceMm / 1000.0 * fuelRate, FixedPoint.ResourceScale))
                 return false;
             if (region is null) junctionRegions.Add(key, region = new ConflictRegion(Clock));
-            leg = new(reference, vehicle, region, vehicle.Position, p.Position, exit, next, destinationMm, speed, crossings, fuelRate);
+            leg = new(reference, vehicle, region, vehicle.Position, p.Position, exit, next, destinationMm, speed, crossings, fuelRate,
+                reference.State.Tuning.ConditionWearPerMetre);
         }
         else if (leg.Reference != reference || leg.Vehicle != vehicle)
             throw new InvalidOperationException("Interrupted traversal must resume on its admitted path");
@@ -298,7 +305,7 @@ public sealed class PurchaseSlice
             if (junction is not null)
             {
                 RemoveActiveJunction(junction.Reference, id);
-                junction.AccountFuel(destinationMm);
+                junction.AccountDistance(destinationMm);
                 junction.Vehicle.WaitingSince = 0;
                 junction.Vehicle.Position = junction.Exit;
                 junction.Vehicle.RouteIndex = junction.NextRouteIndex;
