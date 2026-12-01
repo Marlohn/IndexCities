@@ -243,14 +243,16 @@ public sealed partial class CitySimulation
     // queue gap beyond it; and whether that way is free of bodies now (a vehicle
     // a parked body keeps from turning does not hold the turn for others).
     List<(Vehicle Body,Point Position,double Heading)> TurnWay(Vehicle o,out List<RoadNode> spaces)
+        =>TurnWay(o,out spaces,out _);
+
+    List<(Vehicle Body,Point Position,double Heading)> TurnWay(Vehicle o,out List<RoadNode> spaces,out int endIndex)
     {
-        var way=Manoeuvre(o,o.Route,o.RouteIndex,o.Position,o.Heading,[],false,1,out spaces);
+        var way=Manoeuvre(o,o.Route,o.RouteIndex,o.Position,o.Heading,[],false,1,out spaces,out endIndex);
         if(way.Count>0){var end=way[^1];var run=new List<(Point Position,double Heading)>();SamplePoses(run,end.Position,end.Position+new Point(Math.Sin(end.Heading),Math.Cos(end.Heading))*8,end.Heading);way.AddRange(run.Select(p=>(o,p.Position,p.Heading)));}
         return way;
     }
-    void RememberLaneManoeuvre(Vehicle v,List<RoadNode> spaces)
+    void RememberLaneManoeuvre(Vehicle v,List<RoadNode> spaces,int endIndex)
     {
-        Manoeuvre(v,v.Route,v.RouteIndex,v.Position,v.Heading,[],false,1,out _,out var endIndex);
         v.MovementAdmission=new(){Route=v.Route.ToList(),SitePath=v.SitePath.ToList(),EndRouteIndex=endIndex};
         v.ManoeuvreDeparture=false;
         v.ManoeuvreSpaces=spaces.Select(s=>s.Id).Distinct().ToList();

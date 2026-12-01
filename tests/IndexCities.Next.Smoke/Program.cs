@@ -276,20 +276,49 @@ var continuous = TimedRelease(false);
 var paused = TimedRelease(true);
 Require(paused.ReleaseUs == continuous.ReleaseUs + 240 && paused.Exit == continuous.Exit,
     $"Only paused time delays release: continuous={continuous.ReleaseUs} paused={paused.ReleaseUs}");
-var (handoffCity, follower, leader, handoffNode) = CrossingFixture();
-var followerStart = follower.Position;
-var leaderStart = leader.Position;
-int releaseSecond = 0, followerSecond = 0;
-bool held = false;
-for (int elapsed = 1; elapsed <= 5 && followerSecond == 0; elapsed++)
+static void ComparePhysicalHandoff(bool leaderFirst, (long ReleaseUs, Point Exit) causal)
 {
-    handoffCity.Advance(1);
-    if (leader.IntersectionClaim == handoffNode.Id) held = true;
-    else if (held && releaseSecond == 0) releaseSecond = elapsed;
-    if (follower.Position != followerStart) followerSecond = elapsed;
+    var (city, follower, leader, node) = CrossingFixture();
+    if (leaderFirst)
+        (leader.WaitingSince, follower.WaitingSince) = (follower.WaitingSince, leader.WaitingSince);
+    var followerStart = follower.Position;
+    var leaderStart = leader.Position;
+    int claimRelease = 0, spaceRelease = 0, followerMotion = 0;
+    bool heldClaim = false, heldSpace = false;
+    for (int elapsed = 1; elapsed <= 5 && followerMotion == 0; elapsed++)
+    {
+        city.Advance(1);
+        if (leader.IntersectionClaim == node.Id) heldClaim = true;
+        else if (heldClaim && claimRelease == 0) claimRelease = elapsed;
+        if (leader.ManoeuvreSpaces.Contains(node.Id)) heldSpace = true;
+        else if (heldSpace && spaceRelease == 0) spaceRelease = elapsed;
+        if (follower.Position != followerStart) followerMotion = elapsed;
+    }
+
+    Require((claimRelease - 1) * second < causal.ReleaseUs && causal.ReleaseUs <= claimRelease * second,
+        "Causal exit lies within the observed physical claim release interval");
+    Require(spaceRelease > 0 && followerMotion >= Math.Max(claimRelease, spaceRelease),
+        "Physical handoff follows both claim and manoeuvre-space release");
+
+    // Straight motion has one boundary on the outgoing side of this square.
+    // Probe the body alone, independently of the reservation and sample clock.
+    var clear = leaderStart.Distance(causal.Exit);
+    var occupied = leaderStart.Distance(node.Position);
+    Require(!CitySimulation.ClearsSharedSpace(leader, leaderStart.MoveTowards(causal.Exit, occupied),
+        leader.Heading, node, []) && CitySimulation.ClearsSharedSpace(leader, causal.Exit, leader.Heading, node, []),
+        "The outgoing body boundary lies between the crossing and the causal exit");
+    for (int i = 0; i < 20; i++)
+    {
+        var at = (occupied + clear) / 2;
+        if (CitySimulation.ClearsSharedSpace(leader, leaderStart.MoveTowards(causal.Exit, at), leader.Heading, node, []))
+            clear = at;
+        else
+            occupied = at;
+    }
+    Require(clear < leaderStart.Distance(causal.Exit) - .001,
+        "Body clearance precedes the selected clear lane point in this fixture");
+    Console.WriteLine(FormattableString.Invariant(
+        $"NEXT_JUNCTION_HANDOFF_OK leader_first={leaderFirst} causal_release_us={causal.ReleaseUs} distance_m={leaderStart.Distance(causal.Exit):F3} body_clear_m={clear:F3} physical_release_observed_s={claimRelease} space_release_observed_s={spaceRelease} competitor_motion_observed_s={followerMotion}"));
 }
-Require((releaseSecond - 1) * second < continuous.ReleaseUs && continuous.ReleaseUs <= releaseSecond * second,
-    "Causal exit lies within the observed physical release interval");
-Require(followerSecond >= releaseSecond, "Physical handoff follows ownership release");
-Console.WriteLine(FormattableString.Invariant(
-    $"NEXT_JUNCTION_HANDOFF_OK causal_release_us={continuous.ReleaseUs} distance_m={leaderStart.Distance(continuous.Exit):F3} physical_release_observed_s={releaseSecond} competitor_motion_observed_s={followerSecond}"));
+ComparePhysicalHandoff(false, continuous);
+ComparePhysicalHandoff(true, continuous);
