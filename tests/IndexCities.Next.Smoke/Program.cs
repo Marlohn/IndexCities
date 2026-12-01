@@ -194,7 +194,8 @@ realCrossing.InterruptTrip(mainRoad.Id);
 physical.Advance(1);
 Require(physicalMain.Position.Distance(mainRoad.Position) < .002 &&
     physicalMain.RouteIndex == mainRoad.RouteIndex && physicalMain.IntersectionClaim == physicalNode.Id &&
-    physicalSide.Position == sideRoad.Position,
+    physicalSide.Position == sideRoad.Position && physicalMain.WaitingSince == 0 &&
+    mainRoad.WaitingSince == physicalMain.WaitingSince && sideRoad.WaitingSince == physicalSide.WaitingSince,
     "Physical step and causal traversal agree after one second with a competing approach");
 Require(Math.Abs(mainRoad.Position.X + 1) < .002 && mainRoad.RouteIndex == 2,
     "Interruption materializes the in-flight pose without crossing the stop line twice");
@@ -251,16 +252,22 @@ static (long ReleaseUs, Point Exit) TimedRelease(bool interrupt)
     Require(slice.TryTravelStraightJunction(main.Id, city, main), "Start measured traversal");
     if (interrupt)
     {
+        var waitingSince = main.WaitingSince;
+        slice.InterruptTrip(main.Id);
+        Require(waitingSince > 0 && main.WaitingSince == waitingSince, "Zero active time preserves the wait");
+        Require(slice.TryTravelStraightJunction(main.Id, city, main), "Resume after immediate interruption");
         for (int i = 0; i < 24; i++)
         {
             clock.AdvanceTo(clock.Now + 60);
             slice.InterruptTrip(main.Id);
+            Require(main.WaitingSince == 0, "Sub-millimetre motion ends the wait");
             clock.AdvanceTo(clock.Now + 10);
             Require(!slice.TryTravelStraightJunction(side.Id, city, side), "Hold junction during pause");
             Require(slice.TryTravelStraightJunction(main.Id, city, main), "Resume sub-millimetre movement");
         }
     }
     clock.AdvanceTo(5_000_000);
+    Require(main.WaitingSince == 0 && side.WaitingSince > 0, "Only the moving vehicle clears its wait");
     var release = slice.Facts.Single(f => f.Kind == "arrival").At;
     Require(slice.TryTravelStraightJunction(side.Id, city, side), "Release admits competing vehicle");
     return (release, main.Position);
@@ -281,6 +288,8 @@ for (int elapsed = 1; elapsed <= 5 && followerSecond == 0; elapsed++)
     else if (held && releaseSecond == 0) releaseSecond = elapsed;
     if (follower.Position != followerStart) followerSecond = elapsed;
 }
-Require(releaseSecond > 0 && followerSecond >= releaseSecond, "Physical handoff follows ownership release");
+Require((releaseSecond - 1) * second < continuous.ReleaseUs && continuous.ReleaseUs <= releaseSecond * second,
+    "Causal exit lies within the observed physical release interval");
+Require(followerSecond >= releaseSecond, "Physical handoff follows ownership release");
 Console.WriteLine(FormattableString.Invariant(
     $"NEXT_JUNCTION_HANDOFF_OK causal_release_us={continuous.ReleaseUs} distance_m={leaderStart.Distance(continuous.Exit):F3} physical_release_observed_s={releaseSecond} competitor_motion_observed_s={followerSecond}"));

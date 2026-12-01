@@ -121,6 +121,9 @@ public sealed class PurchaseSlice
         if (p.Junction is { } leg)
         {
             p.Junction = leg with { ActiveUs = checked(leg.ActiveUs + (Clock.Now - p.Route.Value.StartUs)) };
+            // Admission alone does not erase the wait. Positive active time on
+            // this unobstructed leg means motion, even below pose resolution.
+            if (Clock.Now > p.Route.Value.StartUs) leg.Vehicle.WaitingSince = 0;
             var metres = (interruptedAt - leg.OriginMm) / 1000.0;
             leg.Vehicle.Position = leg.Origin.MoveTowards(leg.Exit, metres);
             foreach (var crossing in leg.Crossings)
@@ -224,6 +227,7 @@ public sealed class PurchaseSlice
             p.AtShop = toShop;
             if (junction is not null)
             {
+                junction.Vehicle.WaitingSince = 0;
                 junction.Vehicle.Position = junction.Exit;
                 junction.Vehicle.RouteIndex = junction.NextRouteIndex;
                 p.Junction = null;

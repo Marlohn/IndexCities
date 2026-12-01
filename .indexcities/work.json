@@ -4,7 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "8b12e54f1de3d8f305463fb9a02ea75f3e493646",
+  "lastValidatedCode": "efc8d144ed9b263de47947c7c4fbdcc58de25a3a",
   "pendingCode": "derive from Git",
   "task": {
     "id": "motion-junction-physical-parity",
@@ -20,9 +20,9 @@
       "src/IndexCities.Simulation/Mobility.cs"
     ],
     "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
-    "next": "Usar NEXT_JUNCTION_HANDOFF_OK para localizar a liberação e o movimento concorrente dentro do intervalo físico observado; verificar ordem dos veículos e geometria antes de ampliar a janela."
+    "next": "Confrontar o primeiro movimento do concorrente sob diferentes ordens de espera e verificar se a geometria de admissão permite antecipar a saída do primeiro ponto de faixa livre."
   },
   "blocker": null,
-  "notes": "Base 8b12e54, CI 46559390391 passou. Contraprova: 24 trechos de 60 µs a 7 m/s somam 10,08 mm; arredondar cada trecho perde todo o avanço. A janela agora acumula tempo ativo e preserva o instante de liberação sob pausa. Resultado do confronto físico no diário.",
+  "notes": "Base efc8d14, CI 46560028783: saída causal 2285715 µs, liberação observada no segundo 3, movimento concorrente no 4. MoveVehiclesUnsplit zera WaitingSince ao avançar; a janela conservava a espera do vencedor. Correção na interrupção após movimento e na chegada, inclusive abaixo de 1 mm.",
   "publication": "direct-cas"
 }
