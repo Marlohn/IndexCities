@@ -98,6 +98,13 @@ public sealed class PurchaseSlice
     public long Position(int id)
     {
         var p = people[id];
+        if (p.Route is { } route && p.Junction is { } leg)
+        {
+            var elapsedUs = Clock.Now - route.StartUs;
+            var travelledMm = Math.Round(leg.Speed * elapsedUs / 1000.0);
+            var remainingMm = route.DestinationMm - route.OriginMm;
+            return checked(route.OriginMm + Math.Min((long)travelledMm, remainingMm - 1));
+        }
         return p.Route?.PositionAt(Clock.Now) ?? p.Position;
     }
     public void TravelToShop(int id, long destinationMm, long durationUs)

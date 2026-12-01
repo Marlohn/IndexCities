@@ -234,7 +234,7 @@ for (int elapsed = 1; elapsed <= 2; elapsed++)
     nodeClock.AdvanceTo((3 + elapsed) * second);
     nodeSlice.InterruptTrip(movingTruck.Id);
     stepCity.Advance(1);
-    Require(stepTruck.Position.Distance(movingTruck.Position) < .002 &&
+    Require(stepTruck.Position.Distance(movingTruck.Position) <= .001 &&
         stepTruck.RouteIndex == movingTruck.RouteIndex, $"Materialized lane progress at second {elapsed}: reference {stepTruck.RouteIndex} at {stepTruck.Position}, candidate {movingTruck.RouteIndex} at {movingTruck.Position}");
 }
 Require(movingTruck.RouteIndex > 2 && !nodeSlice.TryTravelStraightJunction(waitingTruck.Id, nodeCity, waitingTruck),

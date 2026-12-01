@@ -23,6 +23,6 @@
     "next": "Comparar a primeira liberação física e o primeiro movimento do concorrente no mesmo relógio, incluindo ordem de atualização; medir distância e tempo até a entrega real antes de ampliar a janela."
   },
   "blocker": null,
-  "notes": "Base e3a4c6c, CI 46558723175 passou. Materialização de nós da manobra na interrupção e comparação em duas cidades, antes e depois do primeiro nó. CI do pacote no diário.",
+  "notes": "Base e3a4c6c, CI 46558723175 passou. Materialização de nós da manobra na interrupção e comparação em duas cidades, antes e depois do primeiro nó. CI do pacote no diário. Em e1bb5c2, run 46559275924 revelou 2 mm acumulados após duas interrupções (índices 4/4). Posição causal do veículo agora usa velocidade e tempo ativos; teste exige 1 mm.",
   "publication": "direct-cas"
 }
