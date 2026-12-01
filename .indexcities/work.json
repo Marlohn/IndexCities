@@ -23,6 +23,6 @@
     "next": "Ligar a mudança de ocupação da via à seleção das pernas afetadas. RecheckActiveJunction exige notificação explícita no instante da mudança; medir custo e testar bloqueadores fora do caminho."
   },
   "blocker": null,
-  "notes": "Base 927fdd33, CI 46565071207 aprovado. Chegada agendada ignorava mudança de tráfego durante movimento. A janela agora materializa a pose ao receber a notificação, reavalia o trecho e invalida a chegada se necessário. Smoke pareado com veículo estacionado inserido após um segundo; CI do pacote confirma o resultado.",
+  "notes": "CI 46592841513 de e1626d7e: interrupção na pose correta passou, mas a comparação conjunta de retenção com Parked sem doca falhou. BodyAcrossLane trata estacionamento em doca e a circulação filtra OccupiesLane. Registrar separadamente a observação de Parked e exigir paridade com Stranded, veículo parado na faixa. Contraprova causal permanece nos dois casos.",
   "publication": "direct-cas"
 }
