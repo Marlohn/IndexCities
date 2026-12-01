@@ -336,3 +336,43 @@ static void ComparePhysicalHandoff(bool leaderFirst, (long ReleaseUs, Point Exit
 }
 ComparePhysicalHandoff(false, continuous);
 ComparePhysicalHandoff(true, continuous);
+
+var (changedCity, changedSide, changedMain, _) = CrossingFixture();
+var (blockedCity, blockedSide, blockedMain, blockedNode) = CrossingFixture();
+var changeClock = new CausalClock(new DateTime(2028, 1, 1));
+var changeSlice = new PurchaseSlice(changeClock, 0, 0);
+changeSlice.AddPerson(changedMain.Id, 0, 0);
+changeSlice.AddPerson(changedSide.Id, 0, 0);
+Require(changeSlice.TryTravelStraightJunction(changedMain.Id, changedCity, changedMain), "Admit before traffic change");
+changeClock.AdvanceTo(second);
+blockedCity.Advance(1);
+var sideStart = blockedSide.Position;
+Vehicle InsertBlocker(CitySimulation city, Vehicle leader)
+{
+    var blocker = new Vehicle { Id = city.State.NextId++, Status = VehicleStatus.Parked,
+        Position = new Point(6, leader.Position.Z), Heading = leader.Heading };
+    city.State.Vehicles.Add(blocker);
+    return blocker;
+}
+var obstruction = InsertBlocker(changedCity, blockedMain);
+InsertBlocker(blockedCity, blockedMain);
+changeSlice.RecheckActiveJunction(changedMain.Id);
+Require(changedMain.Position.Distance(blockedMain.Position) <= .001 &&
+    changedMain.RouteIndex == blockedMain.RouteIndex &&
+    changeSlice.Facts.Single(f => f.Kind == "interruption").At == second,
+    "A traffic change freezes the winner at its current physical pose");
+changeClock.AdvanceTo(5 * second);
+blockedCity.Advance(4);
+Require(blockedSide.Position == sideStart && blockedMain.Position.X < obstruction.Position.X &&
+    (blockedMain.IntersectionClaim == blockedNode.Id || blockedMain.ManoeuvreSpaces.Contains(blockedNode.Id)) &&
+    !changeSlice.TryTravelStraightJunction(changedSide.Id, changedCity, changedSide) &&
+    !changeSlice.Facts.Any(f => f.Kind == "arrival"),
+    "Both engines hold the crossing past the obsolete arrival while the lane is blocked");
+obstruction.Position = new Point(40, obstruction.Position.Z);
+Require(changeSlice.TryTravelStraightJunction(changedMain.Id, changedCity, changedMain), "Resume when lane opens");
+changeSlice.RecheckActiveJunction(changedMain.Id);
+changeClock.AdvanceTo(8 * second);
+Require(changeSlice.Facts.Count(f => f.Kind == "arrival") == 1 &&
+    changeSlice.TryTravelStraightJunction(changedSide.Id, changedCity, changedSide),
+    "Clear recheck preserves the remaining trip and admits the competitor only after exit");
+Console.WriteLine("NEXT_ACTIVE_JUNCTION_BLOCKER_OK");

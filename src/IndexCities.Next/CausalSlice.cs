@@ -121,23 +121,39 @@ public sealed class PurchaseSlice
         if (p.Junction is { } leg)
         {
             p.Junction = leg with { ActiveUs = checked(leg.ActiveUs + (Clock.Now - p.Route.Value.StartUs)) };
-            // Admission alone does not erase the wait. Positive active time on
-            // this unobstructed leg means motion, even below pose resolution.
-            if (Clock.Now > p.Route.Value.StartUs) leg.Vehicle.WaitingSince = 0;
-            var metres = (interruptedAt - leg.OriginMm) / 1000.0;
-            leg.Vehicle.Position = leg.Origin.MoveTowards(leg.Exit, metres);
-            foreach (var crossing in leg.Crossings)
-            {
-                // Same one-millimetre arrival tolerance as physical lane movement.
-                if (crossing.Metres > metres + .001) break;
-                leg.Vehicle.RouteIndex = crossing.NextIndex;
-            }
+            MaterializeJunctionPose(leg, interruptedAt, Clock.Now > p.Route.Value.StartUs);
         }
         p.Position = interruptedAt;
         p.Route = null;
         p.TripVersion++;
         facts.Add(new(Clock.Now, id, "interruption", 0));
     }
+    private static void MaterializeJunctionPose(JunctionLeg leg, long position, bool moved)
+    {
+        // Admission alone does not erase the wait. Positive active time on
+        // this unobstructed leg means motion, even below pose resolution.
+        if (moved) leg.Vehicle.WaitingSince = 0;
+        var metres = (position - leg.OriginMm) / 1000.0;
+        leg.Vehicle.Position = leg.Origin.MoveTowards(leg.Exit, metres);
+        foreach (var crossing in leg.Crossings)
+        {
+            // Same one-millimetre arrival tolerance as physical lane movement.
+            if (crossing.Metres > metres + .001) break;
+            leg.Vehicle.RouteIndex = crossing.NextIndex;
+        }
+    }
+
+    // Called at the time of a traffic change for an affected active leg.
+    // An invalidated arrival stays on the calendar but its version cannot release the region.
+    public void RecheckActiveJunction(int id)
+    {
+        var p = people[id];
+        if (p.Route is not { } route || p.Junction is not { } leg) return;
+        MaterializeJunctionPose(leg, Position(id), Clock.Now > route.StartUs);
+        if (!leg.Reference.CanResumeStraightJunction(leg.Vehicle, leg.Exit))
+            InterruptTrip(id);
+    }
+
     // Caller supplies an already selected movement and physical clearance predicate.
     // This slice does not decide junction priority or vehicle geometry.
     public bool TryTravelThrough(int id, long destinationMm, long durationUs, bool toShop,

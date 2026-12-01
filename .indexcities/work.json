@@ -4,7 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "2c8536868ef9caeeb5fbfc9b2bc3379245b2c0b0",
+  "lastValidatedCode": "927fdd3370e4eb810c5afb8db1abcb6fa788918f",
   "pendingCode": "derive from Git",
   "task": {
     "id": "motion-junction-physical-parity",
@@ -20,9 +20,9 @@
       "src/IndexCities.Simulation/Mobility.cs"
     ],
     "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
-    "next": "Comparar a resposta a um bloqueador que entra durante movimento ativo nos dois motores. A retomada explícita já revalida corpos, mas uma viagem ininterrupta ainda precisa de invalidação antes de publicar chegada/liberação."
+    "next": "Ligar a mudança de ocupação da via à seleção das pernas afetadas. RecheckActiveJunction exige notificação explícita no instante da mudança; medir custo e testar bloqueadores fora do caminho."
   },
   "blocker": null,
-  "notes": "Base 2c853686, CI 46563827358 aprovado. Na retomada, a janela causal verificava somente motorista. Agora consulta combustível, estado de viagem, corpos no trecho restante e os mesmos 8 m de folga da admissão. Smoke coloca um caminhão estacionado na folga após interrupção, exige retenção da posse e nenhum fato/evento novo e afasta o bloqueador para retomar. Validação do pacote pelo CI do push.",
+  "notes": "Base 927fdd33, CI 46565071207 aprovado. Chegada agendada ignorava mudança de tráfego durante movimento. A janela agora materializa a pose ao receber a notificação, reavalia o trecho e invalida a chegada se necessário. Smoke pareado com veículo estacionado inserido após um segundo; CI do pacote confirma o resultado.",
   "publication": "direct-cas"
 }
