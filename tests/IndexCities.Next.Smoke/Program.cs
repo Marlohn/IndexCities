@@ -240,3 +240,47 @@ for (int elapsed = 1; elapsed <= 2; elapsed++)
 Require(movingTruck.RouteIndex > 2 && !nodeSlice.TryTravelStraightJunction(waitingTruck.Id, nodeCity, waitingTruck),
     "Interrupted winner has crossed the node and still holds the unfinished manoeuvre");
 Console.WriteLine("NEXT_JUNCTION_ROUTE_PROGRESS_OK");
+
+static (long ReleaseUs, Point Exit) TimedRelease(bool interrupt)
+{
+    var (city, side, main, _) = CrossingFixture();
+    var clock = new CausalClock(new DateTime(2028, 1, 1));
+    var slice = new PurchaseSlice(clock, 0, 0);
+    slice.AddPerson(main.Id, 0, 0);
+    slice.AddPerson(side.Id, 0, 0);
+    Require(slice.TryTravelStraightJunction(main.Id, city, main), "Start measured traversal");
+    if (interrupt)
+    {
+        for (int i = 0; i < 24; i++)
+        {
+            clock.AdvanceTo(clock.Now + 60);
+            slice.InterruptTrip(main.Id);
+            clock.AdvanceTo(clock.Now + 10);
+            Require(!slice.TryTravelStraightJunction(side.Id, city, side), "Hold junction during pause");
+            Require(slice.TryTravelStraightJunction(main.Id, city, main), "Resume sub-millimetre movement");
+        }
+    }
+    clock.AdvanceTo(5_000_000);
+    var release = slice.Facts.Single(f => f.Kind == "arrival").At;
+    Require(slice.TryTravelStraightJunction(side.Id, city, side), "Release admits competing vehicle");
+    return (release, main.Position);
+}
+var continuous = TimedRelease(false);
+var paused = TimedRelease(true);
+Require(paused.ReleaseUs == continuous.ReleaseUs + 240 && paused.Exit == continuous.Exit,
+    $"Only paused time delays release: continuous={continuous.ReleaseUs} paused={paused.ReleaseUs}");
+var (handoffCity, follower, leader, handoffNode) = CrossingFixture();
+var followerStart = follower.Position;
+var leaderStart = leader.Position;
+int releaseSecond = 0, followerSecond = 0;
+bool held = false;
+for (int elapsed = 1; elapsed <= 5 && followerSecond == 0; elapsed++)
+{
+    handoffCity.Advance(1);
+    if (leader.IntersectionClaim == handoffNode.Id) held = true;
+    else if (held && releaseSecond == 0) releaseSecond = elapsed;
+    if (follower.Position != followerStart) followerSecond = elapsed;
+}
+Require(releaseSecond > 0 && followerSecond >= releaseSecond, "Physical handoff follows ownership release");
+Console.WriteLine(FormattableString.Invariant(
+    $"NEXT_JUNCTION_HANDOFF_OK causal_release_us={continuous.ReleaseUs} distance_m={leaderStart.Distance(continuous.Exit):F3} physical_release_observed_s={releaseSecond} competitor_motion_observed_s={followerSecond}"));

@@ -72,7 +72,7 @@ public sealed class PurchaseSlice
     }
     private sealed record JunctionLeg(CitySimulation Reference, Vehicle Vehicle, ConflictRegion Region,
         Point Origin, long OriginMm, Point Exit, int NextRouteIndex, long DestinationMm, double Speed,
-        IReadOnlyList<(double Metres, int NextIndex)> Crossings);
+        IReadOnlyList<(double Metres, int NextIndex)> Crossings, long ActiveUs = 0);
     private readonly Dictionary<int, Person> people = new();
     private readonly Dictionary<(CitySimulation Reference, int Node), ConflictRegion> junctionRegions = new();
     private readonly Dictionary<int, long> homeStock = new();
@@ -100,10 +100,10 @@ public sealed class PurchaseSlice
         var p = people[id];
         if (p.Route is { } route && p.Junction is { } leg)
         {
-            var elapsedUs = Clock.Now - route.StartUs;
+            var elapsedUs = leg.ActiveUs + (Clock.Now - route.StartUs);
             var travelledMm = Math.Round(leg.Speed * elapsedUs / 1000.0);
-            var remainingMm = route.DestinationMm - route.OriginMm;
-            return checked(route.OriginMm + Math.Min((long)travelledMm, remainingMm - 1));
+            var remainingMm = route.DestinationMm - leg.OriginMm;
+            return checked(leg.OriginMm + Math.Min((long)travelledMm, remainingMm - 1));
         }
         return p.Route?.PositionAt(Clock.Now) ?? p.Position;
     }
@@ -120,6 +120,7 @@ public sealed class PurchaseSlice
         var interruptedAt = Position(id);
         if (p.Junction is { } leg)
         {
+            p.Junction = leg with { ActiveUs = checked(leg.ActiveUs + (Clock.Now - p.Route.Value.StartUs)) };
             var metres = (interruptedAt - leg.OriginMm) / 1000.0;
             leg.Vehicle.Position = leg.Origin.MoveTowards(leg.Exit, metres);
             foreach (var crossing in leg.Crossings)
@@ -183,7 +184,7 @@ public sealed class PurchaseSlice
             throw new InvalidOperationException("Interrupted traversal must resume on its admitted path");
         else if (!reference.HasDriverForTravel(vehicle)) return false;
 
-        long duration = checked((long)Math.Ceiling((leg.DestinationMm - p.Position) * 1000.0 / leg.Speed));
+        long duration = checked((long)Math.Ceiling((leg.DestinationMm - leg.OriginMm) * 1000.0 / leg.Speed) - leg.ActiveUs);
         return TryStartRegionLeg(id, leg.DestinationMm, duration, false, leg.Region, true, true, leg);
     }
 

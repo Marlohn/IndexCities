@@ -4,7 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "e3a4c6cdf9d7c91a3cec24d195941e93ddfb28aa",
+  "lastValidatedCode": "8b12e54f1de3d8f305463fb9a02ea75f3e493646",
   "pendingCode": "derive from Git",
   "task": {
     "id": "motion-junction-physical-parity",
@@ -20,9 +20,9 @@
       "src/IndexCities.Simulation/Mobility.cs"
     ],
     "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
-    "next": "Comparar a primeira liberação física e o primeiro movimento do concorrente no mesmo relógio, incluindo ordem de atualização; medir distância e tempo até a entrega real antes de ampliar a janela."
+    "next": "Usar NEXT_JUNCTION_HANDOFF_OK para localizar a liberação e o movimento concorrente dentro do intervalo físico observado; verificar ordem dos veículos e geometria antes de ampliar a janela."
   },
   "blocker": null,
-  "notes": "Base e3a4c6c, CI 46558723175 passou. Materialização de nós da manobra na interrupção e comparação em duas cidades, antes e depois do primeiro nó. CI do pacote no diário. Em e1bb5c2, run 46559275924 revelou 2 mm acumulados após duas interrupções (índices 4/4). Posição causal do veículo agora usa velocidade e tempo ativos; teste exige 1 mm.",
+  "notes": "Base 8b12e54, CI 46559390391 passou. Contraprova: 24 trechos de 60 µs a 7 m/s somam 10,08 mm; arredondar cada trecho perde todo o avanço. A janela agora acumula tempo ativo e preserva o instante de liberação sob pausa. Resultado do confronto físico no diário.",
   "publication": "direct-cas"
 }
