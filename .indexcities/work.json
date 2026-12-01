@@ -4,7 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "05037dd6264b2326e3f752cfc19f55ed35c5d286",
+  "lastValidatedCode": "bc428db4d7373bdd7438e17f4299da4b4e4b82b7",
   "pendingCode": "derive from Git",
   "task": {
     "id": "motion-junction-physical-parity",
@@ -20,9 +20,9 @@
       "src/IndexCities.Simulation/Mobility.cs"
     ],
     "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
-    "next": "Integrar uma entrega com doca no despachante físico headless. Reutilizar a admissão real de BayEntryHold e manter DriveWear, sorteios, trabalho do motorista e descarga no mesmo relógio. Comparar um save com a execução de referência."
+    "next": "Medir em save com entrega real quais passos físicos são dispensáveis sem alterar doca, trabalho, RNG ou estado final; usar delivery como referência headless."
   },
   "blocker": null,
-  "notes": "Base 05037dd6, CI 46596064857 aprovado. Travessia reta agora debita desgaste em unidades fixas pela distância materializada. Contraprovas: condição física após 1 s e custo total com 24 interrupções. A admissão exclui DockPosition; a previsão isolada também não consome o RNG de DriveWear.",
+  "notes": "Base bc428db4, CI 46597563587 aprovado. Comando delivery SAVE.json ID_REMESSA SEGUNDOS usa o passo físico até conclusão, cancelamento ou horizonte. Contraprova compara save completo com Advance(Quantum). Sem medição de aceleração.",
   "publication": "direct-cas"
 }

@@ -13,6 +13,24 @@ using IndexCities.Simulation;
 //          --strand=N empties the tank of N driving vehicles each day and follows the tow and the queue for 30 min
 // Results are measurements, not product rules: see docs/exploration/ritmo-velocidades.md.
 Console.OutputEncoding=Encoding.UTF8;
+// Replay a shipment from a real save on the simulation clock.
+if (args.FirstOrDefault() == "delivery")
+{
+    if (args.Length != 4 || !int.TryParse(args[2], out var shipmentId) ||
+        !int.TryParse(args[3], out var horizonSeconds) || horizonSeconds < 0)
+    {
+        Console.Error.WriteLine("uso: delivery SAVE.json ID_REMESSA SEGUNDOS");
+        return 2;
+    }
+    var replay = CitySimulation.FromJson(File.ReadAllText(args[1]));
+    var shipment = replay.State.Shipments.FirstOrDefault(s => s.Id == shipmentId);
+    if (shipment is null) { Console.Error.WriteLine("remessa ausente no save"); return 2; }
+    var started = replay.State.ElapsedSeconds;
+    bool delivered = replay.AdvanceUntilShipmentComplete(shipmentId, horizonSeconds);
+    replay.CheckInvariants();
+    Console.WriteLine($"DELIVERY id={shipmentId} vehicle={shipment.VehicleId} delivered={delivered} cancelled={shipment.Cancelled} seconds={replay.State.ElapsedSeconds - started}");
+    return delivered ? 0 : 1;
+}
 var known=new HashSet<string>{"rows","length","days","cap","signals","seed","growth","warmup","strand"};
 var opts=new Dictionary<string,string>();foreach(var p in args.Skip(2).Select(a=>a.TrimStart('-').Split('=',2)))opts[p[0]]=p.Length>1?p[1]:"1";
 string Opt(string k,string d)=>opts.GetValueOrDefault(k,d);

@@ -23,6 +23,32 @@ public sealed class FuelDeliveryTests
         for(var step=0;step<3600&&!shipment.Complete;step++){sim.Advance(2);refuelled|=truck.Fuel>10;sim.CheckInvariants();}
         Assert.True(refuelled,$"{truck.Cause}, {truck.Fuel} L, {truck.Position}");Assert.True(shipment.Complete,truck.Cause);Assert.True(shipment.PickedUp);Assert.Equal(0,truck.Cargo.Values.Sum());Assert.Equal(sim.State.Tuning.TotalMoney,sim.MonetaryTotal);
     }
+    [Fact]
+    public void Headless_delivery_stops_on_the_same_physical_step_as_a_saved_local_order()
+    {
+        var (sim, truck, farm, shop, _) = ReadyDelivery();
+        truck.Fuel = sim.State.Tuning.FuelTank;
+        shop.AddStock(ResourceKind.Food, -10);
+        Assert.True(OrderLocalFood(sim, farm, shop, 10));
+        var id = sim.State.Shipments.Last(s => s.VehicleId == truck.Id && !s.Complete).Id;
+        var save = sim.SaveToJson();
+        var reference = CitySimulation.FromJson(save);
+        var candidate = CitySimulation.FromJson(save);
+        var order = reference.State.Shipments.Single(s => s.Id == id);
+        var moving = reference.State.Vehicles.Single(v => v.Id == truck.Id);
+        bool dock = false;
+        for (int step = 0; step < 3600 && !order.Complete; step++)
+        {
+            reference.Advance(reference.Quantum);
+            dock |= moving.DockPosition.HasValue && moving.Status == VehicleStatus.Unloading;
+        }
+        Assert.True(order.Complete && !order.Cancelled && dock);
+        Assert.False(candidate.AdvanceUntilShipmentComplete(id, candidate.Quantum));
+        Assert.True(candidate.AdvanceUntilShipmentComplete(id, 7200));
+        Assert.Equal(reference.SaveToJson(), candidate.SaveToJson());
+        Assert.True(candidate.AdvanceUntilShipmentComplete(id, 7200));
+        Assert.Equal(reference.State.Now, candidate.State.Now);
+    }
     // SPEC transporte-circulacao: the way back to the farm is a departure too.
     [Fact] public void Local_truck_refuels_before_returning_when_the_tank_does_not_cover_the_way_back()
     {
