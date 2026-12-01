@@ -1,27 +1,27 @@
 {
-  "schema": 1,
+  "schema": 2,
   "branch": "reconstrucao/plano-motor-causal",
   "diary": {
     "issue": 60
   },
-  "lease": null,
   "lastValidatedCode": "c8bed12621505a43729487b56d794cadb611e9a2",
   "pendingCode": "derive from Git",
   "task": {
-    "id": "motion-conflict-integration",
-    "goal": "Conectar ocupação de região física ao deslocamento causal em andamento, incluindo interrupção e liberação por saída real; preparar ponte para regras do motor atual.",
+    "id": "motion-real-clearance",
+    "goal": "Integrar clearance corporal e ausência de reentrada das manobras reais ao movimento causal; evitar mais primitivas desconectadas.",
     "spec": [
       "docs/spec/transporte-circulacao.md",
       "docs/spec/mundo-tempo-saves.md"
     ],
     "files": [
+      "src/IndexCities.Simulation/Mobility.SharedSpace.cs",
       "src/IndexCities.Next/CausalSlice.cs",
-      "tests/IndexCities.Next.Smoke/Program.cs",
-      "src/IndexCities.Simulation/Mobility.SharedSpace.cs"
+      "tests/IndexCities.Next.Smoke/Program.cs"
     ],
-    "acceptance": "Contraprova com dois atores: segundo não entra nem chega enquanto primeiro ocupa região; interrupção dentro não libera ocupação; saída física comprovada libera; prioridade escolhida pela regra existente, não FIFO inventado. Declarar recorte e limite traseira/geometria; não confundir com trânsito completo. Próximo corte deve conectar regra real e não criar mais primitiva isolada.",
-    "next": "Validar CI do corte de trajetória; conectar clearance de corpo/traseira e prioridade real de Mobility.SharedSpace, sem substituir por FIFO."
+    "acceptance": "Contraprovas: dianteira fora e traseira dentro conserva ocupação; corpo livre mas trajetória restante reentra conserva ocupação; liberar só quando ambos deixam de conflitar; regra/ordem real do motor existente, não prioridade FIFO inventada. Reutilizar a decisão real quando viável, sem segunda regra divergente. Testar interrupção e cenário livre. Sem alegar trânsito integral.",
+    "next": "Ler ReleaseManoeuvre/EntersArea/SpaceFree e trajetórias atuais, localizar a decisão reutilizável; implementar e testar primeiro corte real sem reserva; após aprovação CI, integrar com cenário do motor e medir custo/atividade."
   },
   "blocker": null,
-  "notes": "Corrigida entrega em destino intermediário e rejeição de região com relógio distinto; contraprovas adicionadas, CI ainda não validado. Próximo: validar CI e conectar prioridade/clearance reais de Mobility.SharedSpace. Reserva 7291452379 recuperada após término comprovado do executor e expiração; diário 7291947256. Priorizar preparação do patch de clearance/prioridade antes de reservar, para evitar nova reserva sem entrega. Reserva 7292153352 expirada, recuperada no diário 7294828211. Preparar patch antes de reservar; não deixar reserva sem entrega."
+  "notes": "CI 46507539436 validou c8bed126, 434 regressões do motor anterior, entrega, conflito, interrupção e destino intermediário. Limitação: prioridade/clearance ainda fornecidos por fixture. Reservas persistentes causaram bloqueios, removidas por autorização expressa. Contexto físico novo a cada rodada não disponível na interface de edição; GitHub é fonte de continuidade, sem afirmar reset. Nenhum ganho macro demonstrado.",
+  "publication": "direct-cas"
 }

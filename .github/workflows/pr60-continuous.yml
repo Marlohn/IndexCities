@@ -21,10 +21,11 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           set -o pipefail
           dotnet run --project tests/IndexCities.Next.Smoke/IndexCities.Next.Smoke.csproj -c Release | tee /tmp/causal.log
-          for marker in NEXT_CAUSAL_SLICE_OK NEXT_DELIVERY_OK NEXT_CONFLICT_REGION_OK; do
+          for marker in NEXT_CAUSAL_SLICE_OK NEXT_DELIVERY_OK NEXT_CONFLICT_REGION_OK NEXT_MOTION_CONFLICT_OK; do
             grep -q "^$marker;" /tmp/causal.log
           done
-          echo 'All three existing causal contracts executed (partial coverage only).'
+          grep -q '^NEXT_INTERMEDIATE_DELIVERY_OK' /tmp/causal.log
+          echo 'Existing causal contracts executed (partial coverage only).'
   reference-baseline:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -52,7 +53,8 @@ jobs:
           import json, pathlib, re, subprocess
           s=json.loads(pathlib.Path('.indexcities/work.json').read_text())
           assert s['branch']=='reconstrucao/plano-motor-causal'
-          assert s['schema']==1 and s['diary']['issue']==60
+          assert s['schema']==2 and s['diary']['issue']==60
+          assert s['publication']=='direct-cas' and 'lease' not in s
           assert s['task']['id'] and s['task']['goal'] and s['task']['acceptance'] and s['task']['next']
           sha=s.get('lastValidatedCode')
           if sha:
@@ -61,6 +63,6 @@ jobs:
               assert pathlib.Path(p).is_file(), p
           for p in ['.indexcities/OPERATIONS.md','.indexcities/knowledge.md','.indexcities/EXECUTE.md']:
               assert pathlib.Path(p).stat().st_size>0
-          print('OP_STATE_OK',s['task']['id'],'lease',s['lease'] is not None,'lastValidatedCode',sha)
+          print('OP_STATE_OK',s['task']['id'],'publication',s['publication'],'lastValidatedCode',sha)
           print('This check is not a proof of timer productivity or simulation completeness.')
           PY
