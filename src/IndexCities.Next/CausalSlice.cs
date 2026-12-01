@@ -75,6 +75,7 @@ public sealed class PurchaseSlice
         IReadOnlyList<(double Metres, int NextIndex)> Crossings, long ActiveUs = 0);
     private readonly Dictionary<int, Person> people = new();
     private readonly Dictionary<(CitySimulation Reference, int Node), ConflictRegion> junctionRegions = new();
+    private readonly Dictionary<CitySimulation, SortedSet<int>> activeJunctions = new();
     private readonly Dictionary<int, long> homeStock = new();
     private readonly List<Fact> facts = new();
     public CausalClock Clock { get; }
@@ -120,6 +121,7 @@ public sealed class PurchaseSlice
         var interruptedAt = Position(id);
         if (p.Junction is { } leg)
         {
+            RemoveActiveJunction(leg.Reference, id);
             p.Junction = leg with { ActiveUs = checked(leg.ActiveUs + (Clock.Now - p.Route.Value.StartUs)) };
             MaterializeJunctionPose(leg, interruptedAt, Clock.Now > p.Route.Value.StartUs);
         }
@@ -141,6 +143,31 @@ public sealed class PurchaseSlice
             if (crossing.Metres > metres + .001) break;
             leg.Vehicle.RouteIndex = crossing.NextIndex;
         }
+    }
+
+    private void RemoveActiveJunction(CitySimulation reference, int id)
+    {
+        var active = activeJunctions[reference];
+        active.Remove(id);
+        if (active.Count == 0) activeJunctions.Remove(reference);
+    }
+
+    // Call after inserting or moving a body in the reference state at Clock.Now.
+    // A body leaving a path cannot newly obstruct it. Resuming a stopped leg is explicit.
+    public int NotifyBodyPositionChanged(CitySimulation reference, Vehicle body)
+    {
+        if (!activeJunctions.TryGetValue(reference, out var active)) return 0;
+        var affected = new List<int>();
+        foreach (int id in active)
+        {
+            var leg = people[id].Junction!;
+            if (id != body.Id && CitySimulation.MayAffectStraightJunction(
+                leg.Origin, leg.Exit, leg.Vehicle.Heading, body.Position))
+                affected.Add(id);
+        }
+        // Rechecking can interrupt a trip and remove it from the active set.
+        foreach (int id in affected) RecheckActiveJunction(id);
+        return affected.Count;
     }
 
     // Called at the time of a traffic change for an affected active leg.
@@ -221,6 +248,12 @@ public sealed class PurchaseSlice
         p.Region = region;
         p.Junction = junction;
         StartTrip(id, destinationMm, durationUs, toShop, region, clearsAtEnd, junction);
+        if (junction is not null)
+        {
+            if (!activeJunctions.TryGetValue(junction.Reference, out var active))
+                activeJunctions.Add(junction.Reference, active = new());
+            active.Add(id);
+        }
         return true;
     }
     private void StartTrip(int id, long destinationMm, long durationUs, bool toShop, ConflictRegion? region = null, bool clearsAtEnd = true, JunctionLeg? junction = null)
@@ -243,6 +276,7 @@ public sealed class PurchaseSlice
             p.AtShop = toShop;
             if (junction is not null)
             {
+                RemoveActiveJunction(junction.Reference, id);
                 junction.Vehicle.WaitingSince = 0;
                 junction.Vehicle.Position = junction.Exit;
                 junction.Vehicle.RouteIndex = junction.NextRouteIndex;

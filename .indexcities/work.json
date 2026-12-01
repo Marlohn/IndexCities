@@ -4,7 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "927fdd3370e4eb810c5afb8db1abcb6fa788918f",
+  "lastValidatedCode": "6bf851e030b36028cb0d332a917d5d567f26eed5",
   "pendingCode": "derive from Git",
   "task": {
     "id": "motion-junction-physical-parity",
@@ -20,9 +20,9 @@
       "src/IndexCities.Simulation/Mobility.cs"
     ],
     "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
-    "next": "Ligar a mudança de ocupação da via à seleção das pernas afetadas. RecheckActiveJunction exige notificação explícita no instante da mudança; medir custo e testar bloqueadores fora do caminho."
+    "next": "Medir candidatos examinados e consultas físicas com múltiplas travessias simultâneas. A notificação ainda é explícita no produtor e a seleção percorre as pernas ativas da cidade."
   },
   "blocker": null,
-  "notes": "CI 46592841513 de e1626d7e: interrupção na pose correta passou, mas a comparação conjunta de retenção com Parked sem doca falhou. BodyAcrossLane trata estacionamento em doca e a circulação filtra OccupiesLane. Registrar separadamente a observação de Parked e exigir paridade com Stranded, veículo parado na faixa. Contraprova causal permanece nos dois casos.",
+  "notes": "Base 6bf851e0 aprovada no CI 46593075549. No smoke, Parked sem doca não reteve a referência e Stranded reteve. A mudança de posição agora seleciona pernas retas ativas da cidade por limites do trajeto e folga antes da consulta física.",
   "publication": "direct-cas"
 }

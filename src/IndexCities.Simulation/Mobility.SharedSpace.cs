@@ -215,13 +215,26 @@ public sealed partial class CitySimulation
     // A present body on v's way: any vehicle but v and the one it tows. A body
     // already in contact with v stays an obstacle: v may only move so that the
     // contact does not deepen (it separates), never through it.
+    private const double BodySearchRadius = 12;
+    private const double QueueGapLength = 8;
+
+    // Conservative bounds around all sampled centres, including the exit queue gap.
+    public static bool MayAffectStraightJunction(Point origin, Point exit, double heading, Point body)
+    {
+        var end = exit + new Point(Math.Sin(heading), Math.Cos(heading)) * QueueGapLength;
+        return body.X >= Math.Min(origin.X, Math.Min(exit.X, end.X)) - BodySearchRadius &&
+            body.X <= Math.Max(origin.X, Math.Max(exit.X, end.X)) + BodySearchRadius &&
+            body.Z >= Math.Min(origin.Z, Math.Min(exit.Z, end.Z)) - BodySearchRadius &&
+            body.Z <= Math.Max(origin.Z, Math.Max(exit.Z, end.Z)) + BodySearchRadius;
+    }
+
     Vehicle? BodyOnWay(Vehicle v,List<(Vehicle Body,Point Position,double Heading)> poses)
     {
-        if(poses.Count==0)return null;var reach=poses.Max(p=>p.Position.Distance(v.Position))+12;
+        if(poses.Count==0)return null;var reach=poses.Max(p=>p.Position.Distance(v.Position))+BodySearchRadius;
         foreach(var o in State.Vehicles){
             if(o.Id==v.Id||o.Id==v.TowTargetId||o.TowTruckId==v.Id||o.Status is VehicleStatus.Outside or VehicleStatus.Towed||o.Position.Distance(v.Position)>reach||AtGateway(o)&&AtGateway(v))continue;
             var now=Penetration(v,v.Position,v.Heading,o,o.Position,o.Heading);var limit=Math.Max(-.1,now+.001);
-            foreach(var p in poses)if(p.Position.Distance(o.Position)<12&&Penetration(v,p.Position,p.Heading,o,o.Position,o.Heading)>limit)return o;
+            foreach(var p in poses)if(p.Position.Distance(o.Position)<BodySearchRadius&&Penetration(v,p.Position,p.Heading,o,o.Position,o.Heading)>limit)return o;
         }
         return null;
     }
@@ -256,7 +269,7 @@ public sealed partial class CitySimulation
     {
         var gap = new List<(Point Position,double Heading)>();
         var forward = new Point(Math.Sin(heading), Math.Cos(heading));
-        SamplePoses(gap, exit, exit + forward * 8, heading);
+        SamplePoses(gap, exit, exit + forward * QueueGapLength, heading);
         way.AddRange(gap.Select(p => (vehicle, p.Position, p.Heading)));
     }
 

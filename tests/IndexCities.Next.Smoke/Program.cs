@@ -357,8 +357,15 @@ foreach (var blockerStatus in new[] { VehicleStatus.Parked, VehicleStatus.Strand
         return blocker;
     }
     var obstruction = InsertBlocker(changedCity, blockedMain);
+    var onPath = obstruction.Position;
+    obstruction.Position = new Point(onPath.X, onPath.Z + 100);
+    Require(changeSlice.NotifyBodyPositionChanged(changedCity, obstruction) == 0 &&
+        !changeSlice.Facts.Any(f => f.Kind == "interruption"), "Distant body wakes no active leg");
+    obstruction.Position = onPath;
     InsertBlocker(blockedCity, blockedMain);
-    changeSlice.RecheckActiveJunction(changedMain.Id);
+    Require(changeSlice.NotifyBodyPositionChanged(changedCity, obstruction) == 1 &&
+        changeSlice.NotifyBodyPositionChanged(changedCity, obstruction) == 0,
+        "Body change finds the active path once and skips the suspended path");
     Require(changedMain.Position.Distance(blockedMain.Position) <= .001 &&
         changedMain.RouteIndex == blockedMain.RouteIndex &&
         changeSlice.Facts.Single(f => f.Kind == "interruption").At == second,
