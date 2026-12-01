@@ -210,6 +210,10 @@ public sealed partial class CitySimulation
         var route=FindRoadRoute(n.Id,EntryNode().Id,ConstructionTrip(v));if(route.Count==0){v.Status=VehicleStatus.Waiting;v.Cause="Conexão externa interrompida";return;}
         v.Route=route;v.RouteIndex=0;v.DockPosition=null;v.Status=VehicleStatus.Travelling;v.DestinationBuildingId=null;v.ShipmentId=null;v.Cause="Retorno ao exterior";
     }
+    public bool HasDriverForTravel(Vehicle v) =>
+        v.External || CitizenById(v.DriverId) is { Alive: true } driver &&
+        driver.VehicleId == v.Id && (v.PassengerCar || IsTow(v) || driver.Resident && driver.InsideMap);
+
     void MoveVehiclesUnsplit(double dt,double? operationsDt=null)
     {
         // Release a passed junction even while a vehicle waits at the next one.
@@ -231,7 +235,7 @@ public sealed partial class CitySimulation
                 // Lot manoeuvres, service queues, exterior service and calls for parked broken vehicles.
                 if((v.ServicePhase!=ServicePhase.None||v.ServiceShopId!=null||v.PushPath.Count>0||v.Status==VehicleStatus.Outside)&&TendService(v,operationTime))continue;
                 if(IsTow(v)&&OperateTow(v,operationTime))continue;
-                if(!v.External&&v.Status is VehicleStatus.Travelling or VehicleStatus.Unloading or VehicleStatus.Waiting){var actualDriver=CitizenById(v.DriverId) is {} c&&c.Alive&&(v.PassengerCar||IsTow(v)||c.Resident&&c.InsideMap)&&c.VehicleId==v.Id?c:null;if(actualDriver==null){v.Cause=v.PassengerCar||v.ShipmentId==null?IsTow(v)?"Guincho aguardando o motorista embarcar":"Aguardando motorista embarcar":"Sem motorista local presente; carga e viagem preservadas";continue;}}
+                if((v.Status is VehicleStatus.Travelling or VehicleStatus.Unloading or VehicleStatus.Waiting)&&!HasDriverForTravel(v)){v.Cause=v.PassengerCar||v.ShipmentId==null?IsTow(v)?"Guincho aguardando o motorista embarcar":"Aguardando motorista embarcar":"Sem motorista local presente; carga e viagem preservadas";continue;}
                 if(!v.PassengerCar&&v.DriverId is {} driver&&CitizenById(driver) is {} citizen&&v.Status is VehicleStatus.Travelling or VehicleStatus.Unloading){citizen.Position=v.Position;citizen.AddWorkSecondsToday(operationTime);AccrueWage(citizen,operationTime);citizen.Activity=IsTow(v)?"Dirigindo o guincho da oficina":"Conduzindo entrega real";}
                 if(v.Status==VehicleStatus.Unloading){v.AddLoadTimer(-(operationTime));if(v.LoadTimer<=0)VehicleArrived(v);continue;}
                 if(v.Machine!=PavingMachine.None&&v.Status==VehicleStatus.Waiting){ReplanPavingMachine(v);continue;}
@@ -429,7 +433,8 @@ public sealed partial class CitySimulation
     // take (or one of its adjacent area): the wait is for that crossing.
     bool HoldsJunctionAhead(Vehicle body,RoadNode node)=>SharedNode(node)&&(Holds(body,node.Id)||
         _junctionAreas.GetValueOrDefault(node.Id) is {} area&&(body.IntersectionClaim is {} claim&&area.Contains(claim)||body.ManoeuvreSpaces.Any(area.Contains)));
-    bool MayEnterJunction(Vehicle v,RoadNode junction)
+    bool MayEnterJunction(Vehicle v,RoadNode junction)=>CheckJunctionAdmission(v,junction,true);
+    bool CheckJunctionAdmission(Vehicle v,RoadNode junction,bool reserve)
     {
         v.Cause="Aguardando preferência/semáforo/travessia";var area=_junctionAreas.GetValueOrDefault(junction.Id);
         // A space of an admitted manoeuvre (Mobility.SharedSpace): its holder goes
@@ -450,10 +455,10 @@ public sealed partial class CitySimulation
             var first=State.Vehicles.Where(o=>o.Id!=v.TowTargetId&&o.Status==VehicleStatus.Travelling&&!Leaving(o)&&o.RouteIndex<o.Route.Count&&o.Route[o.RouteIndex]==junction.Id&&TurnsAtBend(o,o.RouteIndex)&&o.Position.Distance(junction.Position)<11&&(o.Id==v.Id||CanTurnNow(o)))
                 .Append(v).Distinct().OrderBy(Arrived).ThenBy(o=>o.Id).First();
             if(first.Id!=v.Id){v.Cause="Aguardando liberação da curva pelo veículo "+first.Id;return false;}
-            var way=TurnWay(v,out var spaces);
+            var way=TurnWay(v,out var spaces,out var bendEndIndex);
             foreach(var space in spaces.Where(s=>s.Id!=junction.Id)){var index=way.FindIndex(p=>EntersArea(v,p.Position,p.Heading,space));var from=index>0?way[index-1].Position:v.Position;if(!SpaceFree(v,space,space.Position-from,false))return false;}
             if(BodyOnWay(v,way) is {} body){v.Cause="Fila na faixa";return false;}
-            ReserveJunction(v,junction,null);RememberLaneManoeuvre(v,spaces);if(!v.ManoeuvreSpaces.Contains(junction.Id))v.ManoeuvreSpaces.Add(junction.Id);return true;
+            ReserveJunction(v,junction,null);RememberLaneManoeuvre(v,spaces,bendEndIndex);if(!v.ManoeuvreSpaces.Contains(junction.Id))v.ManoeuvreSpaces.Add(junction.Id);return true;
         }
         if(area==null&&junction.Neighbours.Count>=3&&State.Vehicles.FirstOrDefault(o=>o.Id!=v.Id&&o.Id!=v.TowTargetId&&o.IntersectionClaim==junction.Id&&o.Position.Distance(junction.Position)<9) is {} occupant){v.Cause="Aguardando liberação do cruzamento pelo veículo "+occupant.Id;return false;}
         // Only a walker physically at this crossing holds traffic back.
@@ -471,7 +476,7 @@ public sealed partial class CitySimulation
         // When its way out of the junction runs straight into another junction or
         // bend, with no place between where its body could wait clear of both, it
         // takes them together (ARCHITECTURE "conjunto até a espera segura").
-        var onward=TurnWay(v,out var crossed);
+        var onward=TurnWay(v,out var crossed,out var junctionEndIndex);
         // Even a single shared space needs a clear way through it. Taking the
         // junction while a docked body blocks the exit prevents that body from
         // acquiring the very junction it needs to leave.
@@ -479,9 +484,10 @@ public sealed partial class CitySimulation
         if(crossed.Any(s=>s.Id!=junction.Id)){
             foreach(var space in crossed.Where(s=>s.Id!=junction.Id)){var index=onward.FindIndex(p=>EntersArea(v,p.Position,p.Heading,space));var from=index>0?onward[index-1].Position:v.Position;if(!SpaceFree(v,space,space.Position-from,false))return false;}
         }
+        if(!reserve)return true;
         // A claim obtained at the stop line is not released on approach merely
         // because the body has not yet entered its square. Keep its local plan.
-        RememberLaneManoeuvre(v,crossed);if(!v.ManoeuvreSpaces.Contains(junction.Id))v.ManoeuvreSpaces.Add(junction.Id);
+        RememberLaneManoeuvre(v,crossed,junctionEndIndex);if(!v.ManoeuvreSpaces.Contains(junction.Id))v.ManoeuvreSpaces.Add(junction.Id);
         ReserveJunction(v,junction,area);return true;
     }
     void VehicleArrived(Vehicle v)

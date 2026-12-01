@@ -34,6 +34,68 @@ public sealed partial class CitySimulation
         var dx=Math.Abs(at.X-road.Position.X);var dz=Math.Abs(at.Z-road.Position.Z);var s=Math.Abs(Math.Sin(heading));var c=Math.Abs(Math.Cos(heading));
         return dx<clearance+BodyHalfLength(body)*s+BodyHalfWidth(body)*c&&dz<clearance+BodyHalfLength(body)*c+BodyHalfWidth(body)*s;
     }
+    public static bool ClearsSharedSpace(Vehicle body, Point position, double heading, RoadNode node,
+        IReadOnlyList<(Vehicle Body, Point Position, double Heading)> remaining)
+    {
+        if (EntersArea(body, position, heading, node)) return false;
+        foreach (var pose in remaining)
+            if (EntersArea(body, pose.Position, pose.Heading, node)) return false;
+        return true;
+    }
+
+    /// <summary>Read-only preview for the causal candidate: one straight local approach,
+    /// on uniform ordinary road, with no signal or other shared space on its way.</summary>
+    public bool TryPreviewStraightJunction(Vehicle vehicle, out Point exit, out int nextRouteIndex)
+        => TryPreviewStraightJunction(vehicle, out exit, out nextRouteIndex, out _);
+
+    public bool TryPreviewStraightJunction(Vehicle vehicle, out Point exit, out int nextRouteIndex,
+        out IReadOnlyList<(double Metres, int NextIndex)> crossings)
+    {
+        crossings = [];
+        exit = default;
+        nextRouteIndex = 0;
+        if (vehicle.Status != VehicleStatus.Travelling || !HasDriverForTravel(vehicle) || vehicle.RouteIndex <= 0 ||
+            vehicle.RouteIndex >= vehicle.Route.Count || vehicle.IntersectionClaim.HasValue ||
+            vehicle.ManoeuvreSpaces.Count != 0 || vehicle.ManoeuvreDock.HasValue ||
+            vehicle.Detour.Count != 0 || vehicle.SitePath.Count != 0 || vehicle.DockPosition.HasValue ||
+            vehicle.Machine != PavingMachine.None || vehicle.TowPhase != TowPhase.None || vehicle.Fuel <= 0 ||
+            !_roads.TryGetValue(vehicle.Route[vehicle.RouteIndex], out var node) ||
+            node.Neighbours.Count < 3 || node.Control == JunctionControl.Signal || _junctionAreas.ContainsKey(node.Id) ||
+            !ReferenceEquals(VehicleById(vehicle.Id), vehicle) ||
+            !ClearsSharedSpace(vehicle, vehicle.Position, vehicle.Heading, node, []))
+            return false;
+
+        var laneEnds = new List<(double Metres, int NextIndex)>();
+        var origin = vehicle.Position;
+        var way = Manoeuvre(vehicle, vehicle.Route, vehicle.RouteIndex, vehicle.Position,
+            vehicle.Heading, [], false, 1, out var spaces, out var end,
+            laneEnd: (index, point) => laneEnds.Add((origin.Distance(point), index + 1)));
+        if (way.Count == 0 || spaces.Count != 1 || spaces[0] != node) return false;
+        var forward = new Point(Math.Sin(vehicle.Heading), Math.Cos(vehicle.Heading));
+        if (way.Any(p => Math.Abs(Math.IEEERemainder(p.Heading - vehicle.Heading, 2 * Math.PI)) > 1e-6 ||
+            (p.Position.X - vehicle.Position.X) * forward.X + (p.Position.Z - vehicle.Position.Z) * forward.Z < -1e-6))
+            return false;
+        var last = way[^1];
+        if (!ClearsSharedSpace(vehicle, last.Position, last.Heading, node, [])) return false;
+        for (int i = vehicle.RouteIndex; i <= end; i++)
+        {
+            var road = _roads[vehicle.Route[i]];
+            if (road.Highway || road.ConstructionOnly || road.MaintenanceRatio != 1) return false;
+        }
+
+        var cause = vehicle.Cause;
+        try
+        {
+            if (!CheckJunctionAdmission(vehicle, node, false)) return false;
+        }
+        finally { vehicle.Cause = cause; }
+
+        crossings = laneEnds;
+        exit = last.Position;
+        nextRouteIndex = end + 1;
+        return true;
+    }
+
     // How deep two bodies overlap (negative: the gap between them).
     static double Penetration(Vehicle a,Point aAt,double aHeading,Vehicle b,Point bAt,double bHeading)
     {
@@ -87,7 +149,8 @@ public sealed partial class CitySimulation
     List<(Vehicle Body,Point Position,double Heading)> Manoeuvre(Vehicle o,List<int> route,int from,Point at,double facing,IReadOnlyList<Point> site,bool approach,int minimum,out List<RoadNode> spaces)
         =>Manoeuvre(o,route,from,at,facing,site,approach,minimum,out spaces,out _);
 
-    List<(Vehicle Body,Point Position,double Heading)> Manoeuvre(Vehicle o,List<int> route,int from,Point at,double facing,IReadOnlyList<Point> site,bool approach,int minimum,out List<RoadNode> spaces,out int endIndex,Func<Point,double,bool>? extraClear=null,int? through=null)
+    List<(Vehicle Body,Point Position,double Heading)> Manoeuvre(Vehicle o,List<int> route,int from,Point at,double facing,IReadOnlyList<Point> site,bool approach,int minimum,out List<RoadNode> spaces,out int endIndex,Func<Point,double,bool>? extraClear=null,int? through=null,
+        Action<int,Point>? laneEnd=null)
     {
         var held=new List<(Vehicle Body,Point Position,double Heading)>();spaces=[];endIndex=from-1;
         var near=SharedNodes();var found=spaces;
@@ -108,6 +171,7 @@ public sealed partial class CitySimulation
             for(var part=0;part<=8;part++)Note(at,facing+turn*part/8);held.Add((o,at,direction));
             var straight=new List<(Point Position,double Heading)>();SamplePoses(straight,at,lane,direction);foreach(var p in straight){held.Add((o,p.Position,p.Heading));Note(p.Position,p.Heading);}
             at=lane;facing=direction;points++;endIndex=i;
+            laneEnd?.Invoke(i,lane);
             if(points>=minimum&&near.All(n=>!EntersArea(o,at,facing,n))&&(extraClear?.Invoke(at,facing)??true))break;
         }
         return held;
@@ -151,13 +215,26 @@ public sealed partial class CitySimulation
     // A present body on v's way: any vehicle but v and the one it tows. A body
     // already in contact with v stays an obstacle: v may only move so that the
     // contact does not deepen (it separates), never through it.
+    private const double BodySearchRadius = 12;
+    private const double QueueGapLength = 8;
+
+    // Conservative bounds around all sampled centres, including the exit queue gap.
+    public static bool MayAffectStraightJunction(Point origin, Point exit, double heading, Point body)
+    {
+        var end = exit + new Point(Math.Sin(heading), Math.Cos(heading)) * QueueGapLength;
+        return body.X >= Math.Min(origin.X, Math.Min(exit.X, end.X)) - BodySearchRadius &&
+            body.X <= Math.Max(origin.X, Math.Max(exit.X, end.X)) + BodySearchRadius &&
+            body.Z >= Math.Min(origin.Z, Math.Min(exit.Z, end.Z)) - BodySearchRadius &&
+            body.Z <= Math.Max(origin.Z, Math.Max(exit.Z, end.Z)) + BodySearchRadius;
+    }
+
     Vehicle? BodyOnWay(Vehicle v,List<(Vehicle Body,Point Position,double Heading)> poses)
     {
-        if(poses.Count==0)return null;var reach=poses.Max(p=>p.Position.Distance(v.Position))+12;
+        if(poses.Count==0)return null;var reach=poses.Max(p=>p.Position.Distance(v.Position))+BodySearchRadius;
         foreach(var o in State.Vehicles){
             if(o.Id==v.Id||o.Id==v.TowTargetId||o.TowTruckId==v.Id||o.Status is VehicleStatus.Outside or VehicleStatus.Towed||o.Position.Distance(v.Position)>reach||AtGateway(o)&&AtGateway(v))continue;
             var now=Penetration(v,v.Position,v.Heading,o,o.Position,o.Heading);var limit=Math.Max(-.1,now+.001);
-            foreach(var p in poses)if(p.Position.Distance(o.Position)<12&&Penetration(v,p.Position,p.Heading,o,o.Position,o.Heading)>limit)return o;
+            foreach(var p in poses)if(p.Position.Distance(o.Position)<BodySearchRadius&&Penetration(v,p.Position,p.Heading,o,o.Position,o.Heading)>limit)return o;
         }
         return null;
     }
@@ -179,14 +256,38 @@ public sealed partial class CitySimulation
     // queue gap beyond it; and whether that way is free of bodies now (a vehicle
     // a parked body keeps from turning does not hold the turn for others).
     List<(Vehicle Body,Point Position,double Heading)> TurnWay(Vehicle o,out List<RoadNode> spaces)
+        =>TurnWay(o,out spaces,out _);
+
+    List<(Vehicle Body,Point Position,double Heading)> TurnWay(Vehicle o,out List<RoadNode> spaces,out int endIndex)
     {
-        var way=Manoeuvre(o,o.Route,o.RouteIndex,o.Position,o.Heading,[],false,1,out spaces);
-        if(way.Count>0){var end=way[^1];var run=new List<(Point Position,double Heading)>();SamplePoses(run,end.Position,end.Position+new Point(Math.Sin(end.Heading),Math.Cos(end.Heading))*8,end.Heading);way.AddRange(run.Select(p=>(o,p.Position,p.Heading)));}
+        var way=Manoeuvre(o,o.Route,o.RouteIndex,o.Position,o.Heading,[],false,1,out spaces,out endIndex);
+        if(way.Count>0){var end=way[^1];AppendQueueGap(o,way,end.Position,end.Heading);}
         return way;
     }
-    void RememberLaneManoeuvre(Vehicle v,List<RoadNode> spaces)
+    void AppendQueueGap(Vehicle vehicle, List<(Vehicle Body,Point Position,double Heading)> way,
+        Point exit, double heading)
     {
-        Manoeuvre(v,v.Route,v.RouteIndex,v.Position,v.Heading,[],false,1,out _,out var endIndex);
+        var gap = new List<(Point Position,double Heading)>();
+        var forward = new Point(Math.Sin(heading), Math.Cos(heading));
+        SamplePoses(gap, exit, exit + forward * QueueGapLength, heading);
+        way.AddRange(gap.Select(p => (vehicle, p.Position, p.Heading)));
+    }
+
+    // Recheck the remaining straight path at a causal wake-up. Its admitted
+    // exit stays fixed even after the live route index has crossed a lane end.
+    public bool CanResumeStraightJunction(Vehicle vehicle, Point exit)
+    {
+        if (vehicle.Status != VehicleStatus.Travelling || !HasDriverForTravel(vehicle) || vehicle.Fuel <= 0)
+            return false;
+        var remaining = new List<(Point Position,double Heading)>();
+        SamplePoses(remaining, vehicle.Position, exit, vehicle.Heading);
+        var way = remaining.Select(p => (vehicle, p.Position, p.Heading)).ToList();
+        AppendQueueGap(vehicle, way, exit, vehicle.Heading);
+        return BodyOnWay(vehicle, way) is null;
+    }
+
+    void RememberLaneManoeuvre(Vehicle v,List<RoadNode> spaces,int endIndex)
+    {
         v.MovementAdmission=new(){Route=v.Route.ToList(),SitePath=v.SitePath.ToList(),EndRouteIndex=endIndex};
         v.ManoeuvreDeparture=false;
         v.ManoeuvreSpaces=spaces.Select(s=>s.Id).Distinct().ToList();
@@ -463,7 +564,7 @@ public sealed partial class CitySimulation
         // The body itself is measured on the carriageway square: the planning area
         // already counts a truck length around the node, which a parked body beside
         // it (a paver at the curb) would never leave.
-        v.ManoeuvreSpaces.RemoveAll(id=>!_roads.TryGetValue(id,out var node)||!EntersArea(v,v.Position,v.Heading,node,CarriagewayHalfWidth)&&!rest.Any(p=>EntersArea(v,p.Position,p.Heading,node)));
+        v.ManoeuvreSpaces.RemoveAll(id=>!_roads.TryGetValue(id,out var node)||ClearsSharedSpace(v,v.Position,v.Heading,node,rest));
         if(v.ManoeuvreDock is {} dock){
             var atDock=v.Status is VehicleStatus.Unloading or VehicleStatus.Parked&&v.Position.Distance(dock)<.1;
             // A destination equal to an old dock is not an active entry. A

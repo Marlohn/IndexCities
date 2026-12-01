@@ -66,11 +66,22 @@ public sealed partial class CitySimulation
     Vehicle? VehicleById(int? id)=>id is null?null:_vehicleIndex.Find(State.Vehicles,id.Value);
     // Same contract as Enumerable.First: a missing Id is an inconsistent state.
     Citizen CitizenWithId(int id)=>CitizenById(id)??throw new InvalidOperationException("Sequence contains no matching element");
-    public void Advance(double seconds)
+    public void Advance(double seconds) => AdvancePhysical(seconds, null);
+
+    // Stop only after the entire physical step (including workers, accounts and calendar).
+    public bool AdvanceUntilShipmentComplete(int shipmentId, double seconds)
+    {
+        var shipment = State.Shipments.FirstOrDefault(s => s.Id == shipmentId)
+            ?? throw new ArgumentException("Remessa desconhecida", nameof(shipmentId));
+        AdvancePhysical(seconds, shipment);
+        return shipment.Complete && !shipment.Cancelled;
+    }
+
+    void AdvancePhysical(double seconds, Shipment? watched)
     {
         if(!double.IsFinite(seconds)||seconds<0)throw new ArgumentOutOfRangeException(nameof(seconds));
         _crosswalkBands.Clear();_crosswalkBandsActive=true;BeginWalkRoutes();
-        try{var remaining=seconds;while(remaining>1e-8){var dt=Math.Min(Quantum,remaining);Step(dt);remaining-=dt;}}
+        try{var remaining=seconds;while(remaining>1e-8 && (watched is null || (!watched.Complete && !watched.Cancelled))){var dt=Math.Min(Quantum,remaining);Step(dt);remaining-=dt;}}
         finally{_crosswalkBandsActive=false;_crosswalkBands.Clear();EndWalkRoutes();}
     }
     void Step(double dt)

@@ -1,0 +1,28 @@
+{
+  "schema": 2,
+  "branch": "reconstrucao/plano-motor-causal",
+  "diary": {
+    "issue": 60
+  },
+  "lastValidatedCode": "bc428db4d7373bdd7438e17f4299da4b4e4b82b7",
+  "pendingCode": "derive from Git",
+  "task": {
+    "id": "motion-junction-physical-parity",
+    "goal": "Verificar equivalência da janela de cruzamento causal com deslocamento do motor de referência e identificar o primeiro limite que impede uso fora do cenário isolado.",
+    "spec": [
+      "docs/spec/transporte-circulacao.md",
+      "docs/spec/mundo-tempo-saves.md"
+    ],
+    "files": [
+      "src/IndexCities.Simulation/Mobility.SharedSpace.cs",
+      "src/IndexCities.Next/CausalSlice.cs",
+      "tests/IndexCities.Next.Smoke/Program.cs",
+      "src/IndexCities.Simulation/Mobility.cs"
+    ],
+    "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
+    "next": "Medir em save com entrega real quais passos físicos são dispensáveis sem alterar doca, trabalho, RNG ou estado final; usar delivery como referência headless."
+  },
+  "blocker": null,
+  "notes": "Base bc428db4, CI 46597563587 aprovado. Comando delivery SAVE.json ID_REMESSA SEGUNDOS usa o passo físico até conclusão, cancelamento ou horizonte. Contraprova compara save completo com Advance(Quantum). Sem medição de aceleração.",
+  "publication": "direct-cas"
+}
