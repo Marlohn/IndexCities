@@ -19,9 +19,9 @@
       "tests/IndexCities.Next.Smoke/Program.cs"
     ],
     "acceptance": "Contraprovas: dianteira fora e traseira dentro conserva ocupação; corpo livre mas trajetória restante reentra conserva ocupação; liberar só quando ambos deixam de conflitar; regra/ordem real do motor existente, não prioridade FIFO inventada. Reutilizar a decisão real quando viável, sem segunda regra divergente. Testar interrupção e cenário livre. Sem alegar trânsito integral.",
-    "next": "Ler ReleaseManoeuvre/EntersArea/SpaceFree e trajetórias atuais, localizar a decisão reutilizável; implementar e testar primeiro corte real sem reserva; após aprovação CI, integrar com cenário do motor e medir custo/atividade."
+    "next": "Ligar preferência e poses à admissão efetiva do motor em cenário de cruzamento, testar duas manobras com prioridade real e medir custo/atividade."
   },
   "blocker": null,
-  "notes": "CI 46507539436 validou c8bed126, 434 regressões do motor anterior, entrega, conflito, interrupção e destino intermediário. Limitação: prioridade/clearance ainda fornecidos por fixture. Reservas persistentes causaram bloqueios, removidas por autorização expressa. Cinco substitutos new_chat configurados e verificados; antecessores pausados. GitHub é fonte de continuidade; acesso, novas execuções e produtividade ainda a validar. Nenhum ganho macro demonstrado.",
+  "notes": "Corte de trecho retilíneo causal compartilha ClearsSharedSpace com ReleaseManoeuvre. Cenário usa poses, corpo e nó do motor, mas seleção da manobra, pose inicial e prioridade vêm do chamador. CI da base técnica c8bed126: run 46507539436. Validar CI do novo SHA pelo diário.",
   "publication": "direct-cas"
 }

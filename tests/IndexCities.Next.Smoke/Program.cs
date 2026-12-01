@@ -1,3 +1,4 @@
+using IndexCities.Simulation;
 using IndexCities.Next;
 static void Require(bool condition, string label)
 {
@@ -98,3 +99,33 @@ deliveryClock.AdvanceTo(3 * second);
 Require(delivery.HomeStock(1) == 2 && delivery.Carried(1) == 0 && delivery.Stock == 0, "Conservation at actual home");
 Require(delivery.Facts.Count(f => f.Kind == "delivery") == 1 && delivery.Facts.Last().At == 3 * second, "Exactly one delivery at home");
 Console.WriteLine("NEXT_INTERMEDIATE_DELIVERY_OK");
+
+var legClock = new CausalClock(new DateTime(2028, 1, 1));
+var legs = new PurchaseSlice(legClock, 0, 0);
+legs.AddPerson(1, 0, -10000);
+legs.AddPerson(2, 0, -10000);
+var junction = new ConflictRegion(legClock);
+var node = new RoadNode { Position = new Point(0, 0) };
+var truck = new Vehicle { Position = new Point(0, -10), Heading = 0 };
+bool Leg(long destination, params (Vehicle Body, Point Position, double Heading)[] rest) =>
+    legs.TryTravelManoeuvreLeg(1, destination, second, false, junction, true, truck, node, rest);
+Require(Leg(3500), "Start physical manoeuvre");
+legClock.AdvanceTo(second);
+Require(junction.Occupant == 1, "Centre beyond carriageway edge but rear inside");
+truck.Position = new Point(0, 3.5);
+Require(Leg(20000, (truck, node.Position, Math.PI)), "Move clear with planned re-entry");
+legClock.AdvanceTo(2 * second);
+Require(junction.Occupant == 1, "Clear body still owns its returning path");
+Require(!legs.TryTravelManoeuvreLeg(2, 20000, second, false, junction, true, truck, node, []),
+    "Second movement blocked while first can re-enter");
+truck.Position = new Point(0, 20);
+Require(Leg(30000), "Continue on clear path");
+legClock.AdvanceTo(2 * second + second / 2);
+legs.InterruptTrip(1);
+legClock.AdvanceTo(3 * second);
+Require(junction.Occupant == 1 && legs.Position(1) == 25000, "Interrupted release stays cancelled");
+truck.Position = new Point(0, 25);
+Require(Leg(30000), "Resume clear path");
+legClock.AdvanceTo(4 * second);
+Require(junction.Occupant is null, "Clear body and remaining path release the junction");
+Console.WriteLine("NEXT_MANOEUVRE_CLEARANCE_OK");

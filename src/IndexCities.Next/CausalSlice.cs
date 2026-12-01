@@ -1,3 +1,5 @@
+using IndexCities.Simulation;
+
 namespace IndexCities.Next;
 
 /// <summary>One monotonic calendar in existing canonical microseconds. No global tick.</summary>
@@ -113,20 +115,40 @@ public sealed class PurchaseSlice
     public bool TryTravelThrough(int id, long destinationMm, long durationUs, bool toShop,
         ConflictRegion region, Func<long, bool> isClear, bool priorityAllows)
     {
-        ArgumentNullException.ThrowIfNull(region);
         ArgumentNullException.ThrowIfNull(isClear);
+        if (!isClear(destinationMm)) throw new InvalidOperationException("Invalid region traversal");
+        return TryStartRegionLeg(id, destinationMm, durationUs, toShop, region, priorityAllows, true);
+    }
+
+    // Straight leg of an already selected manoeuvre. The vehicle pose is the start
+    // of this leg, facing its direction of travel. Remaining poses follow its end.
+    public bool TryTravelManoeuvreLeg(int id, long destinationMm, long durationUs, bool toShop,
+        ConflictRegion region, bool priorityAllows, Vehicle vehicle, RoadNode node,
+        IReadOnlyList<(Vehicle Body, Point Position, double Heading)> remaining)
+    {
+        var metres = (double)Int128.Abs((Int128)destinationMm - Position(id)) / 1000;
+        var heading = vehicle.Heading;
+        var end = vehicle.Position + new Point(Math.Sin(heading) * metres, Math.Cos(heading) * metres);
+        bool clears = CitySimulation.ClearsSharedSpace(vehicle, end, heading, node, remaining);
+        return TryStartRegionLeg(id, destinationMm, durationUs, toShop, region, priorityAllows, clears);
+    }
+
+    private bool TryStartRegionLeg(int id, long destinationMm, long durationUs, bool toShop,
+        ConflictRegion region, bool priorityAllows, bool clearsAtEnd)
+    {
+        ArgumentNullException.ThrowIfNull(region);
         if (!ReferenceEquals(region.Clock, Clock)) throw new InvalidOperationException("Region must share the causal clock");
         var p = people[id];
-        if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm || !isClear(destinationMm))
+        if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm)
             throw new InvalidOperationException("Invalid region traversal");
         _ = checked(Clock.Now + durationUs);
         if (p.Region != null && p.Region != region) throw new InvalidOperationException("Occupied region must be cleared first");
         if (p.Region == null && (!priorityAllows || !region.TryAcquire(id))) return false;
         p.Region = region;
-        StartTrip(id, destinationMm, durationUs, toShop, region);
+        StartTrip(id, destinationMm, durationUs, toShop, region, clearsAtEnd);
         return true;
     }
-    private void StartTrip(int id, long destinationMm, long durationUs, bool toShop, ConflictRegion? region = null)
+    private void StartTrip(int id, long destinationMm, long durationUs, bool toShop, ConflictRegion? region = null, bool clearsAtEnd = true)
     {
         var p = people[id];
         if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm || p.Region != region)
@@ -144,7 +166,7 @@ public sealed class PurchaseSlice
             p.Position = destinationMm;
             p.Route = null;
             p.AtShop = toShop;
-            if (region != null)
+            if (region != null && clearsAtEnd)
             {
                 region.Release(id);
                 p.Region = null;

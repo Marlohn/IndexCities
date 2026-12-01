@@ -34,6 +34,15 @@ public sealed partial class CitySimulation
         var dx=Math.Abs(at.X-road.Position.X);var dz=Math.Abs(at.Z-road.Position.Z);var s=Math.Abs(Math.Sin(heading));var c=Math.Abs(Math.Cos(heading));
         return dx<clearance+BodyHalfLength(body)*s+BodyHalfWidth(body)*c&&dz<clearance+BodyHalfLength(body)*c+BodyHalfWidth(body)*s;
     }
+    public static bool ClearsSharedSpace(Vehicle body, Point position, double heading, RoadNode node,
+        IReadOnlyList<(Vehicle Body, Point Position, double Heading)> remaining)
+    {
+        if (EntersArea(body, position, heading, node)) return false;
+        foreach (var pose in remaining)
+            if (EntersArea(body, pose.Position, pose.Heading, node)) return false;
+        return true;
+    }
+
     // How deep two bodies overlap (negative: the gap between them).
     static double Penetration(Vehicle a,Point aAt,double aHeading,Vehicle b,Point bAt,double bHeading)
     {
@@ -463,7 +472,7 @@ public sealed partial class CitySimulation
         // The body itself is measured on the carriageway square: the planning area
         // already counts a truck length around the node, which a parked body beside
         // it (a paver at the curb) would never leave.
-        v.ManoeuvreSpaces.RemoveAll(id=>!_roads.TryGetValue(id,out var node)||!EntersArea(v,v.Position,v.Heading,node,CarriagewayHalfWidth)&&!rest.Any(p=>EntersArea(v,p.Position,p.Heading,node)));
+        v.ManoeuvreSpaces.RemoveAll(id=>!_roads.TryGetValue(id,out var node)||ClearsSharedSpace(v,v.Position,v.Heading,node,rest));
         if(v.ManoeuvreDock is {} dock){
             var atDock=v.Status is VehicleStatus.Unloading or VehicleStatus.Parked&&v.Position.Distance(dock)<.1;
             // A destination equal to an old dock is not an active entry. A
