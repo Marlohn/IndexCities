@@ -118,3 +118,5 @@ A referência aprovada para esta frente é [plano PR60, versão e337e66](https:/
 ## 8. Filosofia
 
 Resultado observável e feedback rápido; a menor mudança coerente; planejamento proporcional ao risco; testes quando protegem comportamento, nunca cerimoniais; sem handoffs artificiais entre papéis de IA; processo novo só para dor recorrente e observável. Arquitetura elegante, documentação extra e processo perfeito não são objetivos por si só.
+
+**Migração de contexto autorizada (30/11/2026):** os cinco substitutos criados pelo responsável em modo `new_chat` assumem a operação PR60; os cinco anteriores ficam pausados. A autorização é para esta substituição, não para aumentar a quantidade de timers ativos. Preservar quatro desenvolvedores idênticos, um arquiteto, horários, GitHub como fonte de continuidade, CAS direto e limites aprovados. Não presumir recuperação de produtividade só pela configuração.

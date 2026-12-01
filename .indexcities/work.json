@@ -22,6 +22,6 @@
     "next": "Ler ReleaseManoeuvre/EntersArea/SpaceFree e trajetórias atuais, localizar a decisão reutilizável; implementar e testar primeiro corte real sem reserva; após aprovação CI, integrar com cenário do motor e medir custo/atividade."
   },
   "blocker": null,
-  "notes": "CI 46507539436 validou c8bed126, 434 regressões do motor anterior, entrega, conflito, interrupção e destino intermediário. Limitação: prioridade/clearance ainda fornecidos por fixture. Reservas persistentes causaram bloqueios, removidas por autorização expressa. Contexto físico novo a cada rodada não disponível na interface de edição; GitHub é fonte de continuidade, sem afirmar reset. Nenhum ganho macro demonstrado.",
+  "notes": "CI 46507539436 validou c8bed126, 434 regressões do motor anterior, entrega, conflito, interrupção e destino intermediário. Limitação: prioridade/clearance ainda fornecidos por fixture. Reservas persistentes causaram bloqueios, removidas por autorização expressa. Cinco substitutos new_chat configurados e verificados; antecessores pausados. GitHub é fonte de continuidade; acesso, novas execuções e produtividade ainda a validar. Nenhum ganho macro demonstrado.",
   "publication": "direct-cas"
 }
