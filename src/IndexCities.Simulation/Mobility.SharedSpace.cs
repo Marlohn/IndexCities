@@ -49,7 +49,7 @@ public sealed partial class CitySimulation
     {
         exit = default;
         nextRouteIndex = 0;
-        if (vehicle.Status != VehicleStatus.Travelling || vehicle.RouteIndex <= 0 ||
+        if (vehicle.Status != VehicleStatus.Travelling || !HasDriverForTravel(vehicle) || vehicle.RouteIndex <= 0 ||
             vehicle.RouteIndex >= vehicle.Route.Count || vehicle.IntersectionClaim.HasValue ||
             vehicle.ManoeuvreSpaces.Count != 0 || vehicle.ManoeuvreDock.HasValue ||
             vehicle.Detour.Count != 0 || vehicle.SitePath.Count != 0 || vehicle.DockPosition.HasValue ||

@@ -210,6 +210,10 @@ public sealed partial class CitySimulation
         var route=FindRoadRoute(n.Id,EntryNode().Id,ConstructionTrip(v));if(route.Count==0){v.Status=VehicleStatus.Waiting;v.Cause="Conexão externa interrompida";return;}
         v.Route=route;v.RouteIndex=0;v.DockPosition=null;v.Status=VehicleStatus.Travelling;v.DestinationBuildingId=null;v.ShipmentId=null;v.Cause="Retorno ao exterior";
     }
+    public bool HasDriverForTravel(Vehicle v) =>
+        v.External || CitizenById(v.DriverId) is { Alive: true } driver &&
+        driver.VehicleId == v.Id && (v.PassengerCar || IsTow(v) || driver.Resident && driver.InsideMap);
+
     void MoveVehiclesUnsplit(double dt,double? operationsDt=null)
     {
         // Release a passed junction even while a vehicle waits at the next one.
@@ -231,7 +235,7 @@ public sealed partial class CitySimulation
                 // Lot manoeuvres, service queues, exterior service and calls for parked broken vehicles.
                 if((v.ServicePhase!=ServicePhase.None||v.ServiceShopId!=null||v.PushPath.Count>0||v.Status==VehicleStatus.Outside)&&TendService(v,operationTime))continue;
                 if(IsTow(v)&&OperateTow(v,operationTime))continue;
-                if(!v.External&&v.Status is VehicleStatus.Travelling or VehicleStatus.Unloading or VehicleStatus.Waiting){var actualDriver=CitizenById(v.DriverId) is {} c&&c.Alive&&(v.PassengerCar||IsTow(v)||c.Resident&&c.InsideMap)&&c.VehicleId==v.Id?c:null;if(actualDriver==null){v.Cause=v.PassengerCar||v.ShipmentId==null?IsTow(v)?"Guincho aguardando o motorista embarcar":"Aguardando motorista embarcar":"Sem motorista local presente; carga e viagem preservadas";continue;}}
+                if((v.Status is VehicleStatus.Travelling or VehicleStatus.Unloading or VehicleStatus.Waiting)&&!HasDriverForTravel(v)){v.Cause=v.PassengerCar||v.ShipmentId==null?IsTow(v)?"Guincho aguardando o motorista embarcar":"Aguardando motorista embarcar":"Sem motorista local presente; carga e viagem preservadas";continue;}
                 if(!v.PassengerCar&&v.DriverId is {} driver&&CitizenById(driver) is {} citizen&&v.Status is VehicleStatus.Travelling or VehicleStatus.Unloading){citizen.Position=v.Position;citizen.AddWorkSecondsToday(operationTime);AccrueWage(citizen,operationTime);citizen.Activity=IsTow(v)?"Dirigindo o guincho da oficina":"Conduzindo entrega real";}
                 if(v.Status==VehicleStatus.Unloading){v.AddLoadTimer(-(operationTime));if(v.LoadTimer<=0)VehicleArrived(v);continue;}
                 if(v.Machine!=PavingMachine.None&&v.Status==VehicleStatus.Waiting){ReplanPavingMachine(v);continue;}

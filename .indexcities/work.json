@@ -4,7 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "7495910e4b1790826b6f8c1ac47147b6b60a580b",
+  "lastValidatedCode": "c9bb0906b04565b14f47741155618ddede1bc67d",
   "pendingCode": "derive from Git",
   "task": {
     "id": "motion-junction-physical-parity",
@@ -20,9 +20,9 @@
       "src/IndexCities.Simulation/Mobility.cs"
     ],
     "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
-    "next": "Rodar referência e candidato sobre o mesmo cruzamento e comparar o primeiro ponto de divergência. Conferir CI deste pacote por SHA de código e logs no diário."
+    "next": "Comparar referência e candidato depois do primeiro segundo, incluindo a primeira passagem de nó, liberação e entrada do competidor. Reproduzir divergências de índice em interrupção antes da saída."
   },
   "blocker": null,
-  "notes": "Corte experimental de cruzamento retilíneo: geometria e preferência vêm do plano/admissão do motor de referência; fatos e ocupação avançam no relógio causal. Escopo: via comum uniforme, sem sinal ou cruzamentos adjacentes, referências estáveis, sem integração de combustível, desgaste ou obstruções móveis. Base 7495910 CI run 46548275816 com 434 testes e build headless. Candidato sujeito à validação no GitHub Actions.",
+  "notes": "Base c9bb090: CI 46555957843 passou, marcador do cruzamento e 434 testes confirmados em logs. Candidato compartilha a regra de motorista embarcado na admissão e retomada. Smoke compara Advance(1) e janela causal com competidor. Validação deste pacote pelo SHA no diário.",
   "publication": "direct-cas"
 }

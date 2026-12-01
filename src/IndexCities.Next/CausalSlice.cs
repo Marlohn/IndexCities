@@ -164,6 +164,7 @@ public sealed class PurchaseSlice
         }
         else if (leg.Reference != reference || leg.Vehicle != vehicle)
             throw new InvalidOperationException("Interrupted traversal must resume on its admitted path");
+        else if (!reference.HasDriverForTravel(vehicle)) return false;
 
         long duration = checked((long)Math.Ceiling((leg.DestinationMm - p.Position) * 1000.0 / leg.Speed));
         return TryStartRegionLeg(id, leg.DestinationMm, duration, false, leg.Region, true, true, leg);

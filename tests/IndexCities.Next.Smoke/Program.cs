@@ -130,41 +130,59 @@ legClock.AdvanceTo(4 * second);
 Require(junction.Occupant is null, "Clear body and remaining path release the junction");
 Console.WriteLine("NEXT_MANOEUVRE_CLEARANCE_OK");
 
-var referenceSeed = new CitySimulation(42, new() { ExternalFamilyCandidates = 0 });
-int roadId = referenceSeed.State.NextId;
-for (int offset = -16; offset <= 16; offset += 4)
+static (CitySimulation City, Vehicle Side, Vehicle Main, RoadNode Node) CrossingFixture()
 {
-    referenceSeed.State.Roads.Add(new() { Id = roadId++, Position = new(offset, 100) });
-    if (offset != 0)
-        referenceSeed.State.Roads.Add(new() { Id = roadId++, Position = new(0, 100 + offset) });
+    var referenceSeed = new CitySimulation(42, new() { ExternalFamilyCandidates = 0 });
+    int roadId = referenceSeed.State.NextId;
+    for (int offset = -16; offset <= 16; offset += 4)
+    {
+        referenceSeed.State.Roads.Add(new() { Id = roadId++, Position = new(offset, 100) });
+        if (offset != 0)
+            referenceSeed.State.Roads.Add(new() { Id = roadId++, Position = new(0, 100 + offset) });
+    }
+    referenceSeed.State.NextId = roadId;
+    var reference = new CitySimulation(referenceSeed.State);
+    int Road(double x, double z) => reference.State.Roads.Single(r => r.Position == new Point(x, z)).Id;
+    var crossingNode = reference.State.Roads.Single(r => r.Id == Road(0, 100));
+    crossingNode.Control = JunctionControl.ThroughX;
+    var sideRoad = reference.State.Vehicles[0];
+    var mainRoad = reference.State.Vehicles[1];
+    void Approach(Vehicle vehicle, Point position, double heading, List<int> route, double waitingSince)
+    {
+        vehicle.Status = VehicleStatus.Travelling;
+        vehicle.Position = position;
+        vehicle.Heading = heading;
+        vehicle.Route = route;
+        vehicle.RouteIndex = 2;
+        vehicle.WaitingSince = waitingSince;
+        vehicle.Fuel = 40;
+    }
+    Approach(sideRoad, new(1.65, 92), 0,
+        Enumerable.Range(-2, 7).Select(i => Road(0, 100 + 4 * i)).ToList(), 1);
+    Approach(mainRoad, new(-8, 98.35), Math.PI / 2,
+        Enumerable.Range(-2, 7).Select(i => Road(4 * i, 100)).ToList(), 2);
+    reference.State.ElapsedSeconds = 3;
+    return (reference, sideRoad, mainRoad, crossingNode);
 }
-referenceSeed.State.NextId = roadId;
-var reference = new CitySimulation(referenceSeed.State);
-int Road(double x, double z) => reference.State.Roads.Single(r => r.Position == new Point(x, z)).Id;
-var crossingNode = reference.State.Roads.Single(r => r.Id == Road(0, 100));
-crossingNode.Control = JunctionControl.ThroughX;
-var sideRoad = reference.State.Vehicles[0];
-var mainRoad = reference.State.Vehicles[1];
-void Approach(Vehicle vehicle, Point position, double heading, List<int> route, double waitingSince)
-{
-    vehicle.Status = VehicleStatus.Travelling;
-    vehicle.Position = position;
-    vehicle.Heading = heading;
-    vehicle.Route = route;
-    vehicle.RouteIndex = 2;
-    vehicle.WaitingSince = waitingSince;
-    vehicle.Fuel = 40;
-}
-Approach(sideRoad, new(1.65, 92), 0,
-    Enumerable.Range(-2, 7).Select(i => Road(0, 100 + 4 * i)).ToList(), 1);
-Approach(mainRoad, new(-8, 98.35), Math.PI / 2,
-    Enumerable.Range(-2, 7).Select(i => Road(4 * i, 100)).ToList(), 2);
-reference.State.ElapsedSeconds = 3;
+
+var (reference, sideRoad, mainRoad, crossingNode) = CrossingFixture();
+var (physical, physicalSide, physicalMain, physicalNode) = CrossingFixture();
 var crossingClock = new CausalClock(new DateTime(2028, 1, 1));
 crossingClock.AdvanceTo(3 * second);
 var realCrossing = new PurchaseSlice(crossingClock, 0, 0);
 realCrossing.AddPerson(sideRoad.Id, 0, 0);
 realCrossing.AddPerson(mainRoad.Id, 0, 0);
+mainRoad.External = physicalMain.External = false;
+mainRoad.DriverId = physicalMain.DriverId = null;
+var stop = mainRoad.Position;
+physical.Advance(1);
+Require(!realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad) &&
+    physicalMain.Position == stop && mainRoad.Position == stop && physicalMain.RouteIndex == mainRoad.RouteIndex &&
+    physicalMain.IntersectionClaim is null && crossingClock.Pending == 0 && realCrossing.Facts.Count == 0,
+    "Both engines hold a local truck without its driver before the junction");
+
+(physical, physicalSide, physicalMain, physicalNode) = CrossingFixture();
+mainRoad.External = true;
 var measure = System.Diagnostics.Stopwatch.StartNew();
 Require(!realCrossing.TryTravelStraightJunction(sideRoad.Id, reference, sideRoad) &&
     crossingClock.Pending == 0 && realCrossing.Facts.Count == 0 && sideRoad.IntersectionClaim is null,
@@ -173,11 +191,21 @@ Require(realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad)
     "Engine permits the through road while the causal region owns the local reservation");
 crossingClock.AdvanceTo(4 * second);
 realCrossing.InterruptTrip(mainRoad.Id);
+physical.Advance(1);
+Require(physicalMain.Position.Distance(mainRoad.Position) < .002 &&
+    physicalMain.RouteIndex == mainRoad.RouteIndex && physicalMain.IntersectionClaim == physicalNode.Id &&
+    physicalSide.Position == sideRoad.Position,
+    "Physical step and causal traversal agree after one second with a competing approach");
 Require(Math.Abs(mainRoad.Position.X + 1) < .002 && mainRoad.RouteIndex == 2,
     "Interruption materializes the in-flight pose without crossing the stop line twice");
 crossingClock.AdvanceTo(6 * second);
 Require(!realCrossing.TryTravelStraightJunction(sideRoad.Id, reference, sideRoad) &&
     !realCrossing.Facts.Any(f => f.Kind == "arrival"), "A cancelled arrival must not release an occupied crossing");
+mainRoad.External = false;
+Require(!realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad) &&
+    crossingClock.Pending == 0 && !realCrossing.TryTravelStraightJunction(sideRoad.Id, reference, sideRoad),
+    "Interrupted truck retains the occupied crossing while waiting for its driver");
+mainRoad.External = true;
 Require(realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad), "Resume the admitted straight path");
 crossingClock.AdvanceTo(8 * second);
 Require(mainRoad.RouteIndex > 2 &&
