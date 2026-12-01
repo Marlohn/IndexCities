@@ -43,6 +43,50 @@ public sealed partial class CitySimulation
         return true;
     }
 
+    /// <summary>Read-only preview for the causal candidate: one straight local approach,
+    /// on uniform ordinary road, with no signal or other shared space on its way.</summary>
+    public bool TryPreviewStraightJunction(Vehicle vehicle, out Point exit, out int nextRouteIndex)
+    {
+        exit = default;
+        nextRouteIndex = 0;
+        if (vehicle.Status != VehicleStatus.Travelling || vehicle.RouteIndex <= 0 ||
+            vehicle.RouteIndex >= vehicle.Route.Count || vehicle.IntersectionClaim.HasValue ||
+            vehicle.ManoeuvreSpaces.Count != 0 || vehicle.ManoeuvreDock.HasValue ||
+            vehicle.Detour.Count != 0 || vehicle.SitePath.Count != 0 || vehicle.DockPosition.HasValue ||
+            vehicle.Machine != PavingMachine.None || vehicle.TowPhase != TowPhase.None || vehicle.Fuel <= 0 ||
+            !_roads.TryGetValue(vehicle.Route[vehicle.RouteIndex], out var node) ||
+            node.Neighbours.Count < 3 || node.Control == JunctionControl.Signal || _junctionAreas.ContainsKey(node.Id) ||
+            !ReferenceEquals(VehicleById(vehicle.Id), vehicle) ||
+            !ClearsSharedSpace(vehicle, vehicle.Position, vehicle.Heading, node, []))
+            return false;
+
+        var way = Manoeuvre(vehicle, vehicle.Route, vehicle.RouteIndex, vehicle.Position,
+            vehicle.Heading, [], false, 1, out var spaces, out var end);
+        if (way.Count == 0 || spaces.Count != 1 || spaces[0] != node) return false;
+        var forward = new Point(Math.Sin(vehicle.Heading), Math.Cos(vehicle.Heading));
+        if (way.Any(p => Math.Abs(Math.IEEERemainder(p.Heading - vehicle.Heading, 2 * Math.PI)) > 1e-6 ||
+            (p.Position.X - vehicle.Position.X) * forward.X + (p.Position.Z - vehicle.Position.Z) * forward.Z < -1e-6))
+            return false;
+        var last = way[^1];
+        if (!ClearsSharedSpace(vehicle, last.Position, last.Heading, node, [])) return false;
+        for (int i = vehicle.RouteIndex; i <= end; i++)
+        {
+            var road = _roads[vehicle.Route[i]];
+            if (road.Highway || road.ConstructionOnly || road.MaintenanceRatio != 1) return false;
+        }
+
+        var cause = vehicle.Cause;
+        try
+        {
+            if (!CheckJunctionAdmission(vehicle, node, false)) return false;
+        }
+        finally { vehicle.Cause = cause; }
+
+        exit = last.Position;
+        nextRouteIndex = end + 1;
+        return true;
+    }
+
     // How deep two bodies overlap (negative: the gap between them).
     static double Penetration(Vehicle a,Point aAt,double aHeading,Vehicle b,Point bAt,double bHeading)
     {

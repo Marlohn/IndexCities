@@ -25,6 +25,8 @@ jobs:
             grep -q "^$marker;" /tmp/causal.log
           done
           grep -q '^NEXT_INTERMEDIATE_DELIVERY_OK' /tmp/causal.log
+          grep -q '^NEXT_MANOEUVRE_CLEARANCE_OK' /tmp/causal.log
+          grep -q '^NEXT_REAL_JUNCTION_OK;' /tmp/causal.log
           echo 'Existing causal contracts executed (partial coverage only).'
   reference-baseline:
     runs-on: ubuntu-latest

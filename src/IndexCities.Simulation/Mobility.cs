@@ -429,7 +429,8 @@ public sealed partial class CitySimulation
     // take (or one of its adjacent area): the wait is for that crossing.
     bool HoldsJunctionAhead(Vehicle body,RoadNode node)=>SharedNode(node)&&(Holds(body,node.Id)||
         _junctionAreas.GetValueOrDefault(node.Id) is {} area&&(body.IntersectionClaim is {} claim&&area.Contains(claim)||body.ManoeuvreSpaces.Any(area.Contains)));
-    bool MayEnterJunction(Vehicle v,RoadNode junction)
+    bool MayEnterJunction(Vehicle v,RoadNode junction)=>CheckJunctionAdmission(v,junction,true);
+    bool CheckJunctionAdmission(Vehicle v,RoadNode junction,bool reserve)
     {
         v.Cause="Aguardando preferência/semáforo/travessia";var area=_junctionAreas.GetValueOrDefault(junction.Id);
         // A space of an admitted manoeuvre (Mobility.SharedSpace): its holder goes
@@ -479,6 +480,7 @@ public sealed partial class CitySimulation
         if(crossed.Any(s=>s.Id!=junction.Id)){
             foreach(var space in crossed.Where(s=>s.Id!=junction.Id)){var index=onward.FindIndex(p=>EntersArea(v,p.Position,p.Heading,space));var from=index>0?onward[index-1].Position:v.Position;if(!SpaceFree(v,space,space.Position-from,false))return false;}
         }
+        if(!reserve)return true;
         // A claim obtained at the stop line is not released on approach merely
         // because the body has not yet entered its square. Keep its local plan.
         RememberLaneManoeuvre(v,crossed);if(!v.ManoeuvreSpaces.Contains(junction.Id))v.ManoeuvreSpaces.Add(junction.Id);

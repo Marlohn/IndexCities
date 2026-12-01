@@ -68,8 +68,12 @@ public sealed class PurchaseSlice
         public FreeSegment? Route;
         public long Position;
         public ConflictRegion? Region;
+        public JunctionLeg? Junction;
     }
+    private sealed record JunctionLeg(CitySimulation Reference, Vehicle Vehicle, ConflictRegion Region,
+        Point Exit, int NextRouteIndex, long DestinationMm, double Speed);
     private readonly Dictionary<int, Person> people = new();
+    private readonly Dictionary<(CitySimulation Reference, int Node), ConflictRegion> junctionRegions = new();
     private readonly Dictionary<int, long> homeStock = new();
     private readonly List<Fact> facts = new();
     public CausalClock Clock { get; }
@@ -105,7 +109,10 @@ public sealed class PurchaseSlice
     {
         var p = people[id];
         if (p.Route is null) throw new InvalidOperationException("No active trip");
-        p.Position = Position(id);
+        var interruptedAt = Position(id);
+        if (p.Junction is { } leg)
+            leg.Vehicle.Position = leg.Vehicle.Position.MoveTowards(leg.Exit, (interruptedAt - p.Position) / 1000.0);
+        p.Position = interruptedAt;
         p.Route = null;
         p.TripVersion++;
         facts.Add(new(Clock.Now, id, "interruption", 0));
@@ -133,22 +140,52 @@ public sealed class PurchaseSlice
         return TryStartRegionLeg(id, destinationMm, durationUs, toShop, region, priorityAllows, clears);
     }
 
+    // The reference city supplies the planned straight poses and the live admission
+    // decision. This candidate owns this local movement; do not advance the reference
+    // loop concurrently. Wear, fuel and moving obstructions remain in the reference loop.
+    public bool TryTravelStraightJunction(int id, CitySimulation reference, Vehicle vehicle)
+    {
+        var p = people[id];
+        if (vehicle.Id != id || p.Route is not null || p.Region is not null && p.Junction is null)
+            throw new InvalidOperationException("Invalid straight junction traversal");
+        var leg = p.Junction;
+        if (leg is null)
+        {
+            if (vehicle.RouteIndex <= 0 || vehicle.RouteIndex >= vehicle.Route.Count) return false;
+            var key = (reference, vehicle.Route[vehicle.RouteIndex]);
+            if (junctionRegions.TryGetValue(key, out var region) && region.Occupant.HasValue) return false;
+            if (!reference.TryPreviewStraightJunction(vehicle, out var exit, out var next)) return false;
+            long distanceMm = checked((long)Math.Round(vehicle.Position.Distance(exit) * 1000));
+            double speed = reference.State.Tuning.VehicleSpeed;
+            if (distanceMm <= 0 || !double.IsFinite(speed) || speed <= 0) return false;
+            long destinationMm = checked(p.Position + distanceMm);
+            if (region is null) junctionRegions.Add(key, region = new ConflictRegion(Clock));
+            leg = new(reference, vehicle, region, exit, next, destinationMm, speed);
+        }
+        else if (leg.Reference != reference || leg.Vehicle != vehicle)
+            throw new InvalidOperationException("Interrupted traversal must resume on its admitted path");
+
+        long duration = checked((long)Math.Ceiling((leg.DestinationMm - p.Position) * 1000.0 / leg.Speed));
+        return TryStartRegionLeg(id, leg.DestinationMm, duration, false, leg.Region, true, true, leg);
+    }
+
     private bool TryStartRegionLeg(int id, long destinationMm, long durationUs, bool toShop,
-        ConflictRegion region, bool priorityAllows, bool clearsAtEnd)
+        ConflictRegion region, bool priorityAllows, bool clearsAtEnd, JunctionLeg? junction = null)
     {
         ArgumentNullException.ThrowIfNull(region);
         if (!ReferenceEquals(region.Clock, Clock)) throw new InvalidOperationException("Region must share the causal clock");
         var p = people[id];
-        if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm)
+        if (p.Route is not null || (p.Junction is not null && junction is null) || durationUs <= 0 || p.Position == destinationMm)
             throw new InvalidOperationException("Invalid region traversal");
         _ = checked(Clock.Now + durationUs);
         if (p.Region != null && p.Region != region) throw new InvalidOperationException("Occupied region must be cleared first");
         if (p.Region == null && (!priorityAllows || !region.TryAcquire(id))) return false;
         p.Region = region;
-        StartTrip(id, destinationMm, durationUs, toShop, region, clearsAtEnd);
+        p.Junction = junction;
+        StartTrip(id, destinationMm, durationUs, toShop, region, clearsAtEnd, junction);
         return true;
     }
-    private void StartTrip(int id, long destinationMm, long durationUs, bool toShop, ConflictRegion? region = null, bool clearsAtEnd = true)
+    private void StartTrip(int id, long destinationMm, long durationUs, bool toShop, ConflictRegion? region = null, bool clearsAtEnd = true, JunctionLeg? junction = null)
     {
         var p = people[id];
         if (p.Route is not null || durationUs <= 0 || p.Position == destinationMm || p.Region != region)
@@ -161,11 +198,17 @@ public sealed class PurchaseSlice
         Clock.Schedule(end, () =>
         {
             if (p.TripVersion != version) return;
-            var delivered = !toShop && destinationMm == p.Home ? p.Carried : 0;
+            var delivered = junction is null && !toShop && destinationMm == p.Home ? p.Carried : 0;
             var newStock = checked(HomeStock(id) + delivered);
             p.Position = destinationMm;
             p.Route = null;
             p.AtShop = toShop;
+            if (junction is not null)
+            {
+                junction.Vehicle.Position = junction.Exit;
+                junction.Vehicle.RouteIndex = junction.NextRouteIndex;
+                p.Junction = null;
+            }
             if (region != null && clearsAtEnd)
             {
                 region.Release(id);

@@ -4,11 +4,11 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "c8bed12621505a43729487b56d794cadb611e9a2",
+  "lastValidatedCode": "7495910e4b1790826b6f8c1ac47147b6b60a580b",
   "pendingCode": "derive from Git",
   "task": {
-    "id": "motion-real-clearance",
-    "goal": "Integrar clearance corporal e ausência de reentrada das manobras reais ao movimento causal; evitar mais primitivas desconectadas.",
+    "id": "motion-junction-physical-parity",
+    "goal": "Verificar equivalência da janela de cruzamento causal com deslocamento do motor de referência e identificar o primeiro limite que impede uso fora do cenário isolado.",
     "spec": [
       "docs/spec/transporte-circulacao.md",
       "docs/spec/mundo-tempo-saves.md"
@@ -16,12 +16,13 @@
     "files": [
       "src/IndexCities.Simulation/Mobility.SharedSpace.cs",
       "src/IndexCities.Next/CausalSlice.cs",
-      "tests/IndexCities.Next.Smoke/Program.cs"
+      "tests/IndexCities.Next.Smoke/Program.cs",
+      "src/IndexCities.Simulation/Mobility.cs"
     ],
-    "acceptance": "Contraprovas: dianteira fora e traseira dentro conserva ocupação; corpo livre mas trajetória restante reentra conserva ocupação; liberar só quando ambos deixam de conflitar; regra/ordem real do motor existente, não prioridade FIFO inventada. Reutilizar a decisão real quando viável, sem segunda regra divergente. Testar interrupção e cenário livre. Sem alegar trânsito integral.",
-    "next": "Ligar preferência e poses à admissão efetiva do motor em cenário de cruzamento, testar duas manobras com prioridade real e medir custo/atividade."
+    "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
+    "next": "Rodar referência e candidato sobre o mesmo cruzamento e comparar o primeiro ponto de divergência. Conferir CI deste pacote por SHA de código e logs no diário."
   },
   "blocker": null,
-  "notes": "Corte de trecho retilíneo causal compartilha ClearsSharedSpace com ReleaseManoeuvre. Cenário usa poses, corpo e nó do motor, mas seleção da manobra, pose inicial e prioridade vêm do chamador. CI da base técnica c8bed126: run 46507539436. Validar CI do novo SHA pelo diário.",
+  "notes": "Corte experimental de cruzamento retilíneo: geometria e preferência vêm do plano/admissão do motor de referência; fatos e ocupação avançam no relógio causal. Escopo: via comum uniforme, sem sinal ou cruzamentos adjacentes, referências estáveis, sem integração de combustível, desgaste ou obstruções móveis. Base 7495910 CI run 46548275816 com 434 testes e build headless. Candidato sujeito à validação no GitHub Actions.",
   "publication": "direct-cas"
 }
