@@ -183,6 +183,12 @@ Require(!realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad
 
 (physical, physicalSide, physicalMain, physicalNode) = CrossingFixture();
 mainRoad.External = true;
+var originalFuel = mainRoad.FuelUnits;
+mainRoad.Fuel = .05;
+Require(!realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad) &&
+    mainRoad.Fuel == .05 && crossingClock.Pending == 0 && realCrossing.Facts.Count == 0,
+    "Insufficient fuel leaves the crossing to the physical engine");
+mainRoad.FuelUnits = originalFuel;
 var measure = System.Diagnostics.Stopwatch.StartNew();
 Require(!realCrossing.TryTravelStraightJunction(sideRoad.Id, reference, sideRoad) &&
     crossingClock.Pending == 0 && realCrossing.Facts.Count == 0 && sideRoad.IntersectionClaim is null,
@@ -192,6 +198,9 @@ Require(realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad)
 crossingClock.AdvanceTo(4 * second);
 realCrossing.InterruptTrip(mainRoad.Id);
 physical.Advance(1);
+Require(mainRoad.FuelUnits == physicalMain.FuelUnits && mainRoad.FuelUnits < originalFuel &&
+    mainRoad.FuelBurnedLastStepUnits == physicalMain.FuelBurnedLastStepUnits,
+    "Materialized crossing uses physical lane fuel for the first second");
 Require(physicalMain.Position.Distance(mainRoad.Position) < .002 &&
     physicalMain.RouteIndex == mainRoad.RouteIndex && physicalMain.IntersectionClaim == physicalNode.Id &&
     physicalSide.Position == sideRoad.Position && physicalMain.WaitingSince == 0 &&
@@ -282,6 +291,10 @@ static (long ReleaseUs, Point Exit) TimedRelease(bool interrupt)
     }
     clock.AdvanceTo(5_000_000);
     Require(main.WaitingSince == 0 && side.WaitingSince > 0, "Only the moving vehicle clears its wait");
+    var expectedBurn = FixedPoint.Quantize(16 * city.FuelRate(main), FixedPoint.ResourceScale);
+    Require(main.FuelUnits == FixedPoint.Quantize(40, FixedPoint.ResourceScale) - expectedBurn &&
+        main.FuelBurnedLastStepUnits == expectedBurn, "Stops and repeated materialization charge the path once");
+    Console.WriteLine($"NEXT_JUNCTION_FUEL_OK interrupted={interrupt} burned_units={expectedBurn}");
     var release = slice.Facts.Single(f => f.Kind == "arrival").At;
     Require(slice.TryTravelStraightJunction(side.Id, city, side), "Release admits competing vehicle");
     return (release, main.Position);

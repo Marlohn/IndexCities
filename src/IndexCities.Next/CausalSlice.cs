@@ -72,7 +72,22 @@ public sealed class PurchaseSlice
     }
     private sealed record JunctionLeg(CitySimulation Reference, Vehicle Vehicle, ConflictRegion Region,
         Point Origin, long OriginMm, Point Exit, int NextRouteIndex, long DestinationMm, double Speed,
-        IReadOnlyList<(double Metres, int NextIndex)> Crossings, long ActiveUs = 0);
+        IReadOnlyList<(double Metres, int NextIndex)> Crossings, double FuelPerMetre, long ActiveUs = 0)
+    {
+        public long ChargedFuelUnits { get; private set; }
+
+        public long FuelUnitsAt(long positionMm) =>
+            FixedPoint.Quantize((positionMm - OriginMm) / 1000.0 * FuelPerMetre, FixedPoint.ResourceScale);
+
+        public void AccountFuel(long positionMm)
+        {
+            var total = FuelUnitsAt(positionMm);
+            var delta = total - ChargedFuelUnits;
+            Vehicle.FuelUnits -= delta;
+            Vehicle.FuelBurnedLastStepUnits += delta;
+            ChargedFuelUnits = total;
+        }
+    }
     private readonly Dictionary<int, Person> people = new();
     private readonly Dictionary<(CitySimulation Reference, int Node), ConflictRegion> junctionRegions = new();
     private readonly Dictionary<CitySimulation, SortedSet<int>> activeJunctions = new();
@@ -122,8 +137,8 @@ public sealed class PurchaseSlice
         if (p.Junction is { } leg)
         {
             RemoveActiveJunction(leg.Reference, id);
-            p.Junction = leg with { ActiveUs = checked(leg.ActiveUs + (Clock.Now - p.Route.Value.StartUs)) };
             MaterializeJunctionPose(leg, interruptedAt, Clock.Now > p.Route.Value.StartUs);
+            p.Junction = leg with { ActiveUs = checked(leg.ActiveUs + (Clock.Now - p.Route.Value.StartUs)) };
         }
         p.Position = interruptedAt;
         p.Route = null;
@@ -134,6 +149,7 @@ public sealed class PurchaseSlice
     {
         // Admission alone does not erase the wait. Positive active time on
         // this unobstructed leg means motion, even below pose resolution.
+        leg.AccountFuel(position);
         if (moved) leg.Vehicle.WaitingSince = 0;
         var metres = (position - leg.OriginMm) / 1000.0;
         leg.Vehicle.Position = leg.Origin.MoveTowards(leg.Exit, metres);
@@ -206,7 +222,7 @@ public sealed class PurchaseSlice
 
     // The reference city supplies the planned straight poses and the live admission
     // decision. This candidate owns this local movement; do not advance the reference
-    // loop concurrently. Wear, fuel and moving obstructions remain in the reference loop.
+    // loop concurrently. Wear and breakdowns remain in the reference loop.
     public bool TryTravelStraightJunction(int id, CitySimulation reference, Vehicle vehicle)
     {
         var p = people[id];
@@ -223,12 +239,17 @@ public sealed class PurchaseSlice
             double speed = reference.State.Tuning.VehicleSpeed;
             if (distanceMm <= 0 || !double.IsFinite(speed) || speed <= 0) return false;
             long destinationMm = checked(p.Position + distanceMm);
+            var fuelRate = reference.FuelRate(vehicle);
+            if (!double.IsFinite(fuelRate) || fuelRate < 0 ||
+                vehicle.FuelUnits < FixedPoint.Quantize(distanceMm / 1000.0 * fuelRate, FixedPoint.ResourceScale))
+                return false;
             if (region is null) junctionRegions.Add(key, region = new ConflictRegion(Clock));
-            leg = new(reference, vehicle, region, vehicle.Position, p.Position, exit, next, destinationMm, speed, crossings);
+            leg = new(reference, vehicle, region, vehicle.Position, p.Position, exit, next, destinationMm, speed, crossings, fuelRate);
         }
         else if (leg.Reference != reference || leg.Vehicle != vehicle)
             throw new InvalidOperationException("Interrupted traversal must resume on its admitted path");
-        else if (!reference.CanResumeStraightJunction(vehicle, leg.Exit)) return false;
+        else if (vehicle.FuelUnits < leg.FuelUnitsAt(leg.DestinationMm) - leg.ChargedFuelUnits ||
+            !reference.CanResumeStraightJunction(vehicle, leg.Exit)) return false;
 
         long duration = checked((long)Math.Ceiling((leg.DestinationMm - leg.OriginMm) * 1000.0 / leg.Speed) - leg.ActiveUs);
         return TryStartRegionLeg(id, leg.DestinationMm, duration, false, leg.Region, true, true, leg);
@@ -277,6 +298,7 @@ public sealed class PurchaseSlice
             if (junction is not null)
             {
                 RemoveActiveJunction(junction.Reference, id);
+                junction.AccountFuel(destinationMm);
                 junction.Vehicle.WaitingSince = 0;
                 junction.Vehicle.Position = junction.Exit;
                 junction.Vehicle.RouteIndex = junction.NextRouteIndex;

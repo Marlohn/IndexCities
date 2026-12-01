@@ -66,7 +66,7 @@ public sealed partial class CitySimulation
         var x0=Math.Min(a.X,b.X)-margin;var x1=Math.Max(a.X,b.X)+margin;var z0=Math.Min(a.Z,b.Z)-margin;var z1=Math.Max(a.Z,b.Z)+margin;
         return State.Roads.Any(n=>{if(n.Position.X<x0||n.Position.X>x1||n.Position.Z<z0||n.Position.Z>z1)return false;var ab=b-a;var len2=ab.X*ab.X+ab.Z*ab.Z;var t=len2<1e-9?0:Math.Clamp(((n.Position.X-a.X)*ab.X+(n.Position.Z-a.Z)*ab.Z)/len2,0,1);return n.Position.Distance(a+ab*t)<radius;});
     }
-    double FuelRate(Vehicle v)=>v.PassengerCar?State.Tuning.CarFuelPerMetre:State.Tuning.FuelPerMetre;
+    public double FuelRate(Vehicle v)=>v.PassengerCar?State.Tuning.CarFuelPerMetre:State.Tuning.FuelPerMetre;
     bool TryDrive(Citizen c,Building destination,JourneyPurpose purpose)
     {
         if(c.Age<18||purpose is not (JourneyPurpose.Work or JourneyPurpose.Home or JourneyPurpose.Shopping or JourneyPurpose.Visit))return false;
