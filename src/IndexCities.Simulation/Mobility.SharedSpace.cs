@@ -248,9 +248,31 @@ public sealed partial class CitySimulation
     List<(Vehicle Body,Point Position,double Heading)> TurnWay(Vehicle o,out List<RoadNode> spaces,out int endIndex)
     {
         var way=Manoeuvre(o,o.Route,o.RouteIndex,o.Position,o.Heading,[],false,1,out spaces,out endIndex);
-        if(way.Count>0){var end=way[^1];var run=new List<(Point Position,double Heading)>();SamplePoses(run,end.Position,end.Position+new Point(Math.Sin(end.Heading),Math.Cos(end.Heading))*8,end.Heading);way.AddRange(run.Select(p=>(o,p.Position,p.Heading)));}
+        if(way.Count>0){var end=way[^1];AppendQueueGap(o,way,end.Position,end.Heading);}
         return way;
     }
+    void AppendQueueGap(Vehicle vehicle, List<(Vehicle Body,Point Position,double Heading)> way,
+        Point exit, double heading)
+    {
+        var gap = new List<(Point Position,double Heading)>();
+        var forward = new Point(Math.Sin(heading), Math.Cos(heading));
+        SamplePoses(gap, exit, exit + forward * 8, heading);
+        way.AddRange(gap.Select(p => (vehicle, p.Position, p.Heading)));
+    }
+
+    // Recheck the remaining straight path at a causal wake-up. Its admitted
+    // exit stays fixed even after the live route index has crossed a lane end.
+    public bool CanResumeStraightJunction(Vehicle vehicle, Point exit)
+    {
+        if (vehicle.Status != VehicleStatus.Travelling || !HasDriverForTravel(vehicle) || vehicle.Fuel <= 0)
+            return false;
+        var remaining = new List<(Point Position,double Heading)>();
+        SamplePoses(remaining, vehicle.Position, exit, vehicle.Heading);
+        var way = remaining.Select(p => (vehicle, p.Position, p.Heading)).ToList();
+        AppendQueueGap(vehicle, way, exit, vehicle.Heading);
+        return BodyOnWay(vehicle, way) is null;
+    }
+
     void RememberLaneManoeuvre(Vehicle v,List<RoadNode> spaces,int endIndex)
     {
         v.MovementAdmission=new(){Route=v.Route.ToList(),SitePath=v.SitePath.ToList(),EndRouteIndex=endIndex};

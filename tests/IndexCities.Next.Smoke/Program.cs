@@ -207,7 +207,21 @@ Require(!realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad
     crossingClock.Pending == 0 && !realCrossing.TryTravelStraightJunction(sideRoad.Id, reference, sideRoad),
     "Interrupted truck retains the occupied crossing while waiting for its driver");
 mainRoad.External = true;
-Require(realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad), "Resume the admitted straight path");
+// Exit is x=8. The stopped truck at x=19 clears that pose but occupies
+// the queue gap extending to x=16. It appeared while the winner was paused.
+var queueBlocker = new Vehicle { Id = reference.State.NextId++, Status = VehicleStatus.Parked,
+    Position = new Point(19, 98.35), Heading = mainRoad.Heading };
+reference.State.Vehicles.Add(queueBlocker);
+var interruptedPose = mainRoad.Position;
+var interruptedIndex = mainRoad.RouteIndex;
+var factsBeforeRetry = realCrossing.Facts.Count;
+Require(!realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad) &&
+    !realCrossing.TryTravelStraightJunction(sideRoad.Id, reference, sideRoad) &&
+    mainRoad.Position == interruptedPose && mainRoad.RouteIndex == interruptedIndex &&
+    crossingClock.Pending == 0 && realCrossing.Facts.Count == factsBeforeRetry,
+    "Blocked downstream queue gap retains ownership without restarting movement");
+queueBlocker.Position = new Point(30, 98.35);
+Require(realCrossing.TryTravelStraightJunction(mainRoad.Id, reference, mainRoad), "Resume after queue gap clears");
 crossingClock.AdvanceTo(8 * second);
 Require(mainRoad.RouteIndex > 2 &&
     CitySimulation.ClearsSharedSpace(mainRoad, mainRoad.Position, mainRoad.Heading, crossingNode, []),

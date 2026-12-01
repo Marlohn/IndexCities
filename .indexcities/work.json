@@ -4,7 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "d49a883b6de600b00ce620f0a5214cc358b0dbdd",
+  "lastValidatedCode": "2c8536868ef9caeeb5fbfc9b2bc3379245b2c0b0",
   "pendingCode": "derive from Git",
   "task": {
     "id": "motion-junction-physical-parity",
@@ -20,9 +20,9 @@
       "src/IndexCities.Simulation/Mobility.cs"
     ],
     "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
-    "next": "Usar os limites observados de posse, corpo e movimento concorrente para verificar se um evento de liberação contínua pode ser agendado com segurança. Incluir o bloqueio na folga de fila adiante antes de mudar o instante de liberação."
+    "next": "Comparar a resposta a um bloqueador que entra durante movimento ativo nos dois motores. A retomada explícita já revalida corpos, mas uma viagem ininterrupta ainda precisa de invalidação antes de publicar chegada/liberação."
   },
   "blocker": null,
-  "notes": "Base d49a883 CI 46561523985: 434 testes e Headless aprovados, janela a 2285715 µs. A admissão de curva/cruzamento agora usa o índice final da própria varredura para registrar a posse; a folga de fila continua sendo verificada. O smoke compara as duas ordens de espera, claim, posse da manobra, primeiro movimento concorrente e fronteira geométrica do corpo. Smoke local aprovado: corpo livre a 14,900 m, saída causal a 16 m (2285715 µs), claim liberado na amostra 3 e posse de manobra e movimento concorrente na amostra 4 nas duas ordens.",
+  "notes": "Base 2c853686, CI 46563827358 aprovado. Na retomada, a janela causal verificava somente motorista. Agora consulta combustível, estado de viagem, corpos no trecho restante e os mesmos 8 m de folga da admissão. Smoke coloca um caminhão estacionado na folga após interrupção, exige retenção da posse e nenhum fato/evento novo e afasta o bloqueador para retomar. Validação do pacote pelo CI do push.",
   "publication": "direct-cas"
 }
