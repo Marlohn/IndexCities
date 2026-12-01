@@ -71,7 +71,8 @@ public sealed class PurchaseSlice
         public JunctionLeg? Junction;
     }
     private sealed record JunctionLeg(CitySimulation Reference, Vehicle Vehicle, ConflictRegion Region,
-        Point Exit, int NextRouteIndex, long DestinationMm, double Speed);
+        Point Origin, long OriginMm, Point Exit, int NextRouteIndex, long DestinationMm, double Speed,
+        IReadOnlyList<(double Metres, int NextIndex)> Crossings);
     private readonly Dictionary<int, Person> people = new();
     private readonly Dictionary<(CitySimulation Reference, int Node), ConflictRegion> junctionRegions = new();
     private readonly Dictionary<int, long> homeStock = new();
@@ -111,7 +112,16 @@ public sealed class PurchaseSlice
         if (p.Route is null) throw new InvalidOperationException("No active trip");
         var interruptedAt = Position(id);
         if (p.Junction is { } leg)
-            leg.Vehicle.Position = leg.Vehicle.Position.MoveTowards(leg.Exit, (interruptedAt - p.Position) / 1000.0);
+        {
+            var metres = (interruptedAt - leg.OriginMm) / 1000.0;
+            leg.Vehicle.Position = leg.Origin.MoveTowards(leg.Exit, metres);
+            foreach (var crossing in leg.Crossings)
+            {
+                // Same one-millimetre arrival tolerance as physical lane movement.
+                if (crossing.Metres > metres + .001) break;
+                leg.Vehicle.RouteIndex = crossing.NextIndex;
+            }
+        }
         p.Position = interruptedAt;
         p.Route = null;
         p.TripVersion++;
@@ -154,13 +164,13 @@ public sealed class PurchaseSlice
             if (vehicle.RouteIndex <= 0 || vehicle.RouteIndex >= vehicle.Route.Count) return false;
             var key = (reference, vehicle.Route[vehicle.RouteIndex]);
             if (junctionRegions.TryGetValue(key, out var region) && region.Occupant.HasValue) return false;
-            if (!reference.TryPreviewStraightJunction(vehicle, out var exit, out var next)) return false;
+            if (!reference.TryPreviewStraightJunction(vehicle, out var exit, out var next, out var crossings)) return false;
             long distanceMm = checked((long)Math.Round(vehicle.Position.Distance(exit) * 1000));
             double speed = reference.State.Tuning.VehicleSpeed;
             if (distanceMm <= 0 || !double.IsFinite(speed) || speed <= 0) return false;
             long destinationMm = checked(p.Position + distanceMm);
             if (region is null) junctionRegions.Add(key, region = new ConflictRegion(Clock));
-            leg = new(reference, vehicle, region, exit, next, destinationMm, speed);
+            leg = new(reference, vehicle, region, vehicle.Position, p.Position, exit, next, destinationMm, speed, crossings);
         }
         else if (leg.Reference != reference || leg.Vehicle != vehicle)
             throw new InvalidOperationException("Interrupted traversal must resume on its admitted path");

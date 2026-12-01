@@ -46,7 +46,12 @@ public sealed partial class CitySimulation
     /// <summary>Read-only preview for the causal candidate: one straight local approach,
     /// on uniform ordinary road, with no signal or other shared space on its way.</summary>
     public bool TryPreviewStraightJunction(Vehicle vehicle, out Point exit, out int nextRouteIndex)
+        => TryPreviewStraightJunction(vehicle, out exit, out nextRouteIndex, out _);
+
+    public bool TryPreviewStraightJunction(Vehicle vehicle, out Point exit, out int nextRouteIndex,
+        out IReadOnlyList<(double Metres, int NextIndex)> crossings)
     {
+        crossings = [];
         exit = default;
         nextRouteIndex = 0;
         if (vehicle.Status != VehicleStatus.Travelling || !HasDriverForTravel(vehicle) || vehicle.RouteIndex <= 0 ||
@@ -60,8 +65,11 @@ public sealed partial class CitySimulation
             !ClearsSharedSpace(vehicle, vehicle.Position, vehicle.Heading, node, []))
             return false;
 
+        var laneEnds = new List<(double Metres, int NextIndex)>();
+        var origin = vehicle.Position;
         var way = Manoeuvre(vehicle, vehicle.Route, vehicle.RouteIndex, vehicle.Position,
-            vehicle.Heading, [], false, 1, out var spaces, out var end);
+            vehicle.Heading, [], false, 1, out var spaces, out var end,
+            laneEnd: (index, point) => laneEnds.Add((origin.Distance(point), index + 1)));
         if (way.Count == 0 || spaces.Count != 1 || spaces[0] != node) return false;
         var forward = new Point(Math.Sin(vehicle.Heading), Math.Cos(vehicle.Heading));
         if (way.Any(p => Math.Abs(Math.IEEERemainder(p.Heading - vehicle.Heading, 2 * Math.PI)) > 1e-6 ||
@@ -82,6 +90,7 @@ public sealed partial class CitySimulation
         }
         finally { vehicle.Cause = cause; }
 
+        crossings = laneEnds;
         exit = last.Position;
         nextRouteIndex = end + 1;
         return true;
@@ -140,7 +149,8 @@ public sealed partial class CitySimulation
     List<(Vehicle Body,Point Position,double Heading)> Manoeuvre(Vehicle o,List<int> route,int from,Point at,double facing,IReadOnlyList<Point> site,bool approach,int minimum,out List<RoadNode> spaces)
         =>Manoeuvre(o,route,from,at,facing,site,approach,minimum,out spaces,out _);
 
-    List<(Vehicle Body,Point Position,double Heading)> Manoeuvre(Vehicle o,List<int> route,int from,Point at,double facing,IReadOnlyList<Point> site,bool approach,int minimum,out List<RoadNode> spaces,out int endIndex,Func<Point,double,bool>? extraClear=null,int? through=null)
+    List<(Vehicle Body,Point Position,double Heading)> Manoeuvre(Vehicle o,List<int> route,int from,Point at,double facing,IReadOnlyList<Point> site,bool approach,int minimum,out List<RoadNode> spaces,out int endIndex,Func<Point,double,bool>? extraClear=null,int? through=null,
+        Action<int,Point>? laneEnd=null)
     {
         var held=new List<(Vehicle Body,Point Position,double Heading)>();spaces=[];endIndex=from-1;
         var near=SharedNodes();var found=spaces;
@@ -161,6 +171,7 @@ public sealed partial class CitySimulation
             for(var part=0;part<=8;part++)Note(at,facing+turn*part/8);held.Add((o,at,direction));
             var straight=new List<(Point Position,double Heading)>();SamplePoses(straight,at,lane,direction);foreach(var p in straight){held.Add((o,p.Position,p.Heading));Note(p.Position,p.Heading);}
             at=lane;facing=direction;points++;endIndex=i;
+            laneEnd?.Invoke(i,lane);
             if(points>=minimum&&near.All(n=>!EntersArea(o,at,facing,n))&&(extraClear?.Invoke(at,facing)??true))break;
         }
         return held;

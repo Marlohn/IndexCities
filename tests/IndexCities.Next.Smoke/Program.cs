@@ -220,3 +220,23 @@ Require(sideRoad.RouteIndex > 2 && crossingClock.Pending == 0 &&
     realCrossing.Facts.Count == 6, "Two real arrivals, three starts and one interruption, with no invented delivery");
 Console.WriteLine(FormattableString.Invariant(
     $"NEXT_REAL_JUNCTION_OK; 2 vehicles; 6 movement facts; isolated elapsed_ms={measure.Elapsed.TotalMilliseconds:F3}"));
+
+var (nodeCity, waitingTruck, movingTruck, _) = CrossingFixture();
+var (stepCity, _, stepTruck, _) = CrossingFixture();
+var nodeClock = new CausalClock(new DateTime(2028, 1, 1));
+nodeClock.AdvanceTo(3 * second);
+var nodeSlice = new PurchaseSlice(nodeClock, 0, 0);
+nodeSlice.AddPerson(movingTruck.Id, 0, 0);
+nodeSlice.AddPerson(waitingTruck.Id, 0, 0);
+for (int elapsed = 1; elapsed <= 2; elapsed++)
+{
+    Require(nodeSlice.TryTravelStraightJunction(movingTruck.Id, nodeCity, movingTruck), "Admit or resume winner");
+    nodeClock.AdvanceTo((3 + elapsed) * second);
+    nodeSlice.InterruptTrip(movingTruck.Id);
+    stepCity.Advance(1);
+    Require(stepTruck.Position.Distance(movingTruck.Position) < .002 &&
+        stepTruck.RouteIndex == movingTruck.RouteIndex, $"Materialized lane progress at second {elapsed}: reference {stepTruck.RouteIndex} at {stepTruck.Position}, candidate {movingTruck.RouteIndex} at {movingTruck.Position}");
+}
+Require(movingTruck.RouteIndex > 2 && !nodeSlice.TryTravelStraightJunction(waitingTruck.Id, nodeCity, waitingTruck),
+    "Interrupted winner has crossed the node and still holds the unfinished manoeuvre");
+Console.WriteLine("NEXT_JUNCTION_ROUTE_PROGRESS_OK");

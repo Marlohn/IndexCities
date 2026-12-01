@@ -4,7 +4,7 @@
   "diary": {
     "issue": 60
   },
-  "lastValidatedCode": "c9bb0906b04565b14f47741155618ddede1bc67d",
+  "lastValidatedCode": "e3a4c6cdf9d7c91a3cec24d195941e93ddfb28aa",
   "pendingCode": "derive from Git",
   "task": {
     "id": "motion-junction-physical-parity",
@@ -20,9 +20,9 @@
       "src/IndexCities.Simulation/Mobility.cs"
     ],
     "acceptance": "Comparar posse, poses, avanço de rota e tempo com execução real, incluindo competidor e bloqueio. Medir trabalho proporcional à atividade e custo de planejamento, separando a janela isolada do jogo integrado.",
-    "next": "Comparar referência e candidato depois do primeiro segundo, incluindo a primeira passagem de nó, liberação e entrada do competidor. Reproduzir divergências de índice em interrupção antes da saída."
+    "next": "Comparar a primeira liberação física e o primeiro movimento do concorrente no mesmo relógio, incluindo ordem de atualização; medir distância e tempo até a entrega real antes de ampliar a janela."
   },
   "blocker": null,
-  "notes": "Base c9bb090: CI 46555957843 passou, marcador do cruzamento e 434 testes confirmados em logs. Candidato compartilha a regra de motorista embarcado na admissão e retomada. Smoke compara Advance(1) e janela causal com competidor. Validação deste pacote pelo SHA no diário.",
+  "notes": "Base e3a4c6c, CI 46558723175 passou. Materialização de nós da manobra na interrupção e comparação em duas cidades, antes e depois do primeiro nó. CI do pacote no diário.",
   "publication": "direct-cas"
 }
