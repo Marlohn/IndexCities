@@ -1,0 +1,242 @@
+import type { World } from './world.ts';
+import { B } from './balance.ts';
+import { clamp } from '../core/math.ts';
+import { MIN_PER_DAY, MIN_PER_YEAR, SECTOR, SEV } from './constants.ts';
+import { takeTrip, pickMode, MODE } from './traffic.ts';
+
+/**
+ * The working day of one Sim as a chain of independent events.
+ *
+ * Planning an activity is not executing it. The daily event only decides the
+ * schedule and pushes the first event; each following event re-reads the world
+ * as it is at that exact minute:
+ *
+ *   DEPART    - the route is checked again; a street closed after planning
+ *               cancels the trip and the day's pay.
+ *   ARRIVE    - the Sim is physically at the workplace; the shift end is fixed.
+ *   SHIFT_END - production (only for workers present at their firm), wage (only
+ *               after working), lunch, then shopping or going home.
+ *   SHOP      - a real trip to a shop; meals are bought there, if the shop is
+ *               staffed, has stock, and the streets connect it.
+ *   HOME      - the return trip, dinner from the pantry, and the next day.
+ *
+ * `positionAt` in world.ts derives where the Sim is at any minute from the
+ * itinerary recorded here, without processing every second.
+ */
+
+/** Meal price in the city's food market. */
+export function mealPrice(w: World): number {
+  return B.PRICE_FOOD * w.priceLevel * w.foodPrice;
+}
+
+/** Meals a household can keep at home. */
+export function pantryCapacity(w: World, h: number): number {
+  return Math.max(3, w.hMembers[h] * 6);
+}
+
+/**
+ * Eats one meal from the household pantry and returns the food points it
+ * restores. Returns 0 when the pantry is empty: hunger is a real consequence
+ * of not having shopped, never a silently conjured meal.
+ */
+export function eatFromPantry(w: World, i: number, points: number): number {
+  const h = w.sHousehold[i];
+  if (h < 0) return 0;
+  if (w.hPantry[h] < 1) return 0;
+  w.hPantry[h] -= 1;
+  w.mealsEatenToday++;
+  return points;
+}
+
+function payFares(w: World, i: number, trips: number): void {
+  if (trips <= 0) return;
+  const h = w.sHousehold[i];
+  const fares = trips * B.FARE * w.priceLevel;
+  if (h >= 0) w.hCash[h] -= fares;
+  else w.sCash[i] -= fares;
+  w.sectorSpend[1] += fares * 0.5;
+  w.treasury += fares * 0.5;
+}
+
+/** Entry point called by the world's event loop for non-daily events. */
+export function routineEvent(w: World, i: number, now: number, code: number): void {
+  switch (code) {
+    case SEV.DEPART:
+      depart(w, i, now);
+      break;
+    case SEV.ARRIVE:
+      arrive(w, i, now);
+      break;
+    case SEV.SHIFT_END:
+      shiftEnd(w, i, now);
+      break;
+    case SEV.SHOP:
+      shop(w, i, now);
+      break;
+    case SEV.HOME:
+      home(w, i, now);
+      break;
+    default:
+      break;
+  }
+}
+
+/** Leaving home for work. The route is re-checked against the network now. */
+export function depart(w: World, i: number, now: number): void {
+  const home = w.sHome[i];
+  const origin = home >= 0 ? w.oDistrict[home] : w.sPos[i];
+  const f = w.sJob[i];
+  const dest = f >= 0 ? w.fDistrict[f] : origin;
+  w.sPos[i] = origin;
+  const est = f >= 0 ? w.travelMinutes(origin, dest, now) : -1;
+  if (f < 0 || est < 0) {
+    // Cannot reach the workplace: the day is lost, with no pay and no output.
+    w.missedWorkToday++;
+    w.sTripDest[i] = -1;
+    w.scheduleSim(i, now + 5 * 60, SEV.HOME);
+    return;
+  }
+  const age = (now - w.sBirth[i]) / MIN_PER_YEAR;
+  const mode = pickMode(w, i, w.sHousehold[i], age, est);
+  const trip = takeTrip(w, origin, dest, now, mode);
+  if (trip < 0) {
+    w.missedWorkToday++;
+    w.sTripDest[i] = -1;
+    w.scheduleSim(i, now + 5 * 60, SEV.HOME);
+    return;
+  }
+  payFares(w, i, 1);
+  w.sEnergy[i] = clamp(w.sEnergy[i] - trip * B.COMMUTE_ENERGY_PER_MIN, 0, 100);
+  w.sFun[i] = clamp(w.sFun[i] - trip * B.COMMUTE_FUN_PER_MIN, 0, 100);
+  w.sCommute[i] = trip;
+  w.totalCommuteMin += trip;
+  w.commuteSamples++;
+  const arriveAt = now + Math.ceil(trip);
+  w.sTripDest[i] = dest;
+  w.sTripDepart[i] = now;
+  w.sTripArrive[i] = arriveAt;
+  w.sTripBack[i] = w.sShiftEnd[i];
+  w.scheduleSim(i, arriveAt, SEV.ARRIVE);
+}
+
+/** Physically at the workplace: measure lateness and wait for the shift end. */
+export function arrive(w: World, i: number, now: number): void {
+  w.sPos[i] = w.sTripDest[i];
+  w.sLateMin[i] = Math.max(0, Math.min(120, now - w.sShiftStart[i]));
+  const end = Math.max(now + 60, w.sShiftEnd[i]);
+  w.scheduleSim(i, end, SEV.SHIFT_END);
+}
+
+/** End of the shift: work is now done, so production and pay can happen. */
+export function shiftEnd(w: World, i: number, now: number): void {
+  const h = w.sHousehold[i];
+  const f = w.sJob[i];
+  const late = w.sLateMin[i];
+
+  w.sEnergy[i] = clamp(w.sEnergy[i] - B.WORK_ENERGY, 0, 100);
+  w.sFun[i] = clamp(w.sFun[i] - B.WORK_FUN, 0, 100);
+  w.sSocial[i] = clamp(w.sSocial[i] + B.WORK_SOCIAL, 0, 100);
+  w.sFood[i] = clamp(w.sFood[i] + eatFromPantry(w, i, B.MEAL_LUNCH), 0, 100);
+
+  if (f >= 0 && w.fAlive[f] === 1) {
+    // Production only while the worker is actually present at the firm.
+    if (w.fSector[f] === SECTOR.INDUSTRY) {
+      w.fFood[f] = Math.min(B.FOOD_FIRM_CAP, w.fFood[f] + B.FOOD_PER_WORKER_DAY);
+      w.foodProducedToday += B.FOOD_PER_WORKER_DAY;
+    }
+    // The wage is paid after the work, never before the departure.
+    const gross = (w.sSalary[i] / 250) * Math.max(0.75, 1 - late / 480);
+    const tax = gross * w.cfg.taxRate;
+    w.treasury += tax;
+    w.fCost[f] += gross;
+    w.fCash[f] -= gross;
+    const net = gross - tax;
+    if (h >= 0) w.hCash[h] += net * 0.85;
+    else w.sCash[i] += net * 0.85;
+    w.sCash[i] += net * 0.15;
+    w.wagesPaidToday += gross;
+    w.shiftsWorkedToday++;
+
+    // Everyday consumption out of the wage, as in the daily pass.
+    if (h >= 0 && net > 0 && w.hCash[h] > 0) {
+      const disc = Math.min(w.hCash[h] * 0.2, net * B.CONSUMPTION_PROPENSITY);
+      w.hCash[h] -= disc;
+      w.sectorSpend[0] += disc * 0.35;
+      w.sectorSpend[1] += disc * 0.45;
+      w.sectorSpend[2] += disc * 0.2;
+    }
+  }
+
+  if (late > 15) w.sHappiness[i] = Math.max(0, w.sHappiness[i] - Math.min(8, late / 10));
+
+  // After work: restock the pantry if it is low, otherwise go home.
+  const pantryLow = h >= 0 && w.hPantry[h] < w.hMembers[h] * 2;
+  if (pantryLow && w.shopFirm >= 0) w.scheduleSim(i, now + 15, SEV.SHOP);
+  else w.scheduleSim(i, now + 15, SEV.HOME);
+}
+
+/** A real errand to a shop: meals only change hands after the trip. */
+export function shop(w: World, i: number, now: number): void {
+  const h = w.sHousehold[i];
+  const shopFirm = w.shopFirm;
+  const home = w.sHome[i];
+  const origin = home >= 0 ? w.oDistrict[home] : w.sPos[i];
+  const from = w.sPos[i] >= 0 ? w.sPos[i] : origin;
+  if (shopFirm < 0 || w.fAlive[shopFirm] === 0) {
+    w.scheduleSim(i, now + 30, SEV.HOME);
+    return;
+  }
+  const shopDist = w.fDistrict[shopFirm];
+  const there = w.travelMinutes(from, shopDist, now);
+  const back = w.travelMinutes(shopDist, origin, now + 30);
+  if (there < 0 || back < 0) {
+    w.scheduleSim(i, now + 30, SEV.HOME);
+    return;
+  }
+  const age = (now - w.sBirth[i]) / MIN_PER_YEAR;
+  const mode = pickMode(w, i, h, age, there);
+  const t1 = takeTrip(w, from, shopDist, now, mode);
+  if (t1 < 0) {
+    w.scheduleSim(i, now + 30, SEV.HOME);
+    return;
+  }
+  const arriveShop = now + Math.ceil(t1);
+  // Buy what the shop can sell, the household can pay and the pantry can hold.
+  const price = mealPrice(w);
+  const money = h >= 0 ? w.hCash[h] : w.sCash[i];
+  const space = h >= 0 ? pantryCapacity(w, h) - w.hPantry[h] : 0;
+  const units = Math.floor(Math.min(w.foodStock, price > 0 ? money / price : 0, Math.max(0, space)));
+  if (units > 0 && h >= 0) {
+    w.foodStock -= units;
+    w.hPantry[h] += units;
+    const cost = units * price;
+    w.hCash[h] -= cost;
+    w.foodSpendToday += cost;
+    w.mealsBoughtToday += units;
+  }
+  const t2 = takeTrip(w, shopDist, origin, arriveShop, mode);
+  const homeAt = arriveShop + (t2 >= 0 ? Math.ceil(t2) : 30);
+  w.sTripDest[i] = shopDist;
+  w.sTripDepart[i] = now;
+  w.sTripArrive[i] = arriveShop;
+  w.sTripBack[i] = arriveShop;
+  w.scheduleSim(i, homeAt, SEV.HOME);
+}
+
+/** Back home: dinner from the pantry, then tomorrow's daily event. */
+export function home(w: World, i: number, now: number): void {
+  const homeIdx = w.sHome[i];
+  const origin = homeIdx >= 0 ? w.oDistrict[homeIdx] : w.sPos[i];
+  const from = w.sPos[i] >= 0 ? w.sPos[i] : origin;
+  if (from !== origin && w.travelMinutes(from, origin, now) >= 0) {
+    takeTrip(w, from, origin, now, MODE.WALK);
+  }
+  w.sPos[i] = origin;
+  w.sTripDest[i] = -1;
+  w.sTripDepart[i] = -1;
+  w.sTripArrive[i] = -1;
+  w.sTripBack[i] = -1;
+  w.sFood[i] = clamp(w.sFood[i] + eatFromPantry(w, i, B.MEAL_DINNER), 0, 100);
+  // The chain always ends by scheduling tomorrow: one Sim has one pending event.
+  w.scheduleSim(i, w.sNextWake[i] > now ? w.sNextWake[i] : now + MIN_PER_DAY, SEV.DAY);
+}

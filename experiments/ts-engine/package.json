@@ -1,0 +1,15 @@
+{
+  "name": "indexcities",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic, data-oriented city-simulation engine capable of 10k+ concurrent Sims over 80 simulated years.",
+  "scripts": {
+    "bench": "node src/run.ts bench",
+    "test": "node --test \"test/*.test.ts\"",
+    "profile": "node --cpu-prof src/run.ts bench --years 10 --pop 10000"
+  },
+  "engines": {
+    "node": ">=22.6"
+  }
+}

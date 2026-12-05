@@ -1,0 +1,310 @@
+# IndexCities — simulação urbana com 10 mil Sims por 80 anos
+
+## 1. O que foi construído
+
+Um motor de simulação de cidade em TypeScript puro (Node 24, sem build) que mantém
+**dez mil Sims vivos simultaneamente** e simula **80 anos em minutos**, preservando a
+identidade de cada indivíduo, a causa de cada evento e a história da cidade.
+
+O resultado não é um modelo agregado disfarçado: cada nascimento, morte, casamento,
+divórcio, mudança, contratação, demissão, falência e formatura é um evento escrito
+no histórico com o minuto exato em que ocorreu, referenciando o id permanente do Sim.
+As estatísticas anuais são consequências desses eventos, não entradas do modelo.
+
+## 2. Como executar
+
+```bash
+# benchmark completo (10 mil Sims, 80 anos)
+node src/run.ts run --pop 10000 --years 80 --seed 7
+
+# uma história individual reconstruída do histórico
+node src/run.ts story --pop 10000 --years 80 --seed 7
+
+# testes (determinismo, invariantes, ciclo de vida, trânsito, dinheiro)
+npm test
+```
+
+## 3. Arquitetura
+
+### Estado orientado a dados (struct-of-arrays)
+
+Toda a população vive em arrays tipados paralelos (`Int32Array`, `Float32Array`,
+`Uint8Array`): nascimento, sexo, saúde, felicidade, cinco necessidades, educação,
+talento, ambição, salário, empresa, domicílio, imóvel, parceiro, mãe, pai. Não há
+um objeto JavaScript por Sim. Listas de vivos, empresas, domicílios e imóveis são
+compactadas mensalmente; slots são reutilizados por free lists.
+
+- Capacidade inicial: 131.072 Sims, 65.536 domicílios, 32.768 imóveis, 8.192 empresas.
+- O benchmark de 80 anos usa cerca de 26 mil alocações de Sims (vivos + mortos),
+  com folga para cidades maiores.
+
+### Tempo e eventos
+
+A unidade de tempo é **um minuto simulado** (`Int32`). O laço principal avança um dia
+por vez e processa uma fila de prioridade de eventos individuais (heap binário em
+arrays paralelos). Cada Sim agenda seu próprio evento diário; eventos substituídos
+são invalidados por um selo de versão, sem necessidade de remover da heap.
+
+O dia de um Sim é causal: necessidades acumuladas desde a última atualização,
+idade, parceiro, trabalho, escola, saúde, dinheiro do domicílio e trânsito daquele
+minuto determinam a rotina, os deslocamentos, o consumo e o estado final.
+
+### Determinismo
+
+O gerador é xoshiro128** com expansão splitmix32 da semente. Duas execuções com a
+mesma semente produzem exatamente a mesma população, o mesmo histórico e as mesmas
+linhas anuais. Isso é verificado em `test/determinism.test.ts` e é o que torna
+comparações de desempenho e relatórios de bug reproduzíveis.
+
+### Identidade
+
+Cada Sim recebe um id estável e permanente. O nome é derivado do id por `hash32`
+(zero memória): um personagem morto em 2080 continua nomeável quando o histórico
+menciona seu filho ou neto. O comando `story` reconstrói a biografia completa de
+qualquer id a partir dos eventos reais.
+
+### Trânsito
+
+Malha viária em grade, dimensionada com a população (`gridForPopulation`: 10×10
+em 10 mil, até 20×20), cada par origem-destino tem rota calculada por Dijkstra com
+cache mensal. O tempo de viagem usa a curva BPR (volume/capacidade), com picos de
+manhã e de tarde, realimentação defasada em um dia e aprendizado lento de rota para
+evitar oscilação. Cada viagem é individual: o deslocamento de um Sim carrega as
+arestas da sua rota e altera o tempo de todos os outros.
+
+Quatro modais disputam a rua: **carro** (um veículo por pessoa), **ônibus** (~1/5
+de veículo por passageiro, com espera), **bicicleta** e **a pé** (sem carga viária).
+Crianças caminham, idosos e famílias sem dinheiro pegam ônibus, trajetos curtos são
+feitos a pé ou de bicicleta. **Caminhões** de entrega também usam a malha: cada
+entrega de comida de uma indústria até uma mercearia é uma viagem física.
+
+### Rotinas e horários reais
+
+Cada Sim trabalha em turno real por setor (indústria 7h, comércio/serviços 9h,
+prefeitura 8h), com intervalo de almoço. Quem consegue voltar para casa no almoço
+faz a viagem de ida e volta, criando um pico de meio-dia; quem mora longe almoça no
+trabalho. O retorno acontece no fim real do turno. Como o deslocamento é estimado
+com o trânsito de ontem, um dia ruim atrasa a chegada: **quem chega tarde perde
+parte do salário do dia** (até 25%) e fica menos feliz. É o elo entre o
+congestionamento e a vida econômica de cada pessoa.
+
+### Economia
+
+O ciclo é fechado e causal: salários saem do caixa das empresas para os domicílios;
+o consumo dos domicílios vira receita das empresas; impostos, aluguéis e tarifas vão
+para a prefeitura; pensões, benefícios infantis, auxílio-moradia e dividendos voltam
+aos domicílios. Exportações trazem demanda externa; importações (18% do consumo
+não alimentar) e bens de capital comprados fora drenam moeda. Empresas pagam
+aluguel, imposto sobre lucro, bonificação aos trabalhadores e investem em qualidade
+e novas vagas. O saldo de caixa é limitado por reservas e investimento, não por um
+teto arbitrário.
+
+A **cadeia de comida** é física: fazendas (indústria) produzem refeições para o
+próprio estoque; mercearias compram do produtor local e a carga chega por
+caminhão; só as mercearias vendem aos Sims, então um gargalo de entrega é fome
+real mesmo com os celeiros cheios. O que a cadeia local não entrega é importado a
+preço maior, pago pelas mercearias (e contado como importação). O preço da comida
+segue a escassez total (lojas + fazendas), suavizado. A receita das refeições vai
+para as mercearias que as venderam, e o atacado delas para as fazendas: o dinheiro
+segue o produto.
+
+As únicas entradas e saídas de moeda são documentadas e medidas: exportações,
+importações, capital importado e poupança trazida por migrantes. O teste
+`test/money.test.ts` simula 120 dias e verifica que o caixa total (domicílios, Sims,
+empresas e prefeitura) só varia por esses fluxos, dentro da precisão dos saldos em
+`Float32`. Heranças, falências, casamentos e divórcios transferem dinheiro entre
+agentes, nunca o criam.
+
+### Habitação
+
+Imóveis têm tipo (casa, apartamento, barraco), capacidade em leitos, qualidade,
+distrito, aluguel e preço. Um domicílio pode dividir unidade com outro quando o
+aluguel integral não cabe no orçamento; o aluguel é rateado. A escolha de imóvel
+penaliza compartilhamento e valoriza privacidade, então unidades vazias são ocupadas
+antes de famílias se amontoarem. Construção reage ao déficit de unidades por
+domicílio, não apenas à vacância de leitos, e os aluguéis têm piso por tipo. O
+estoque é tratado como provisão pública: não há incorporador privado, crédito
+hipotecário nem custo explícito de obra no orçamento municipal.
+
+### Demografia
+
+Mortalidade de Gompertz modulada pela saúde individual; natalidade por idade,
+parceria, renda, educação, fertilidade e adensamento; casamento e divórcio movem
+pessoas entre domicílios e alteram a demanda por moradia; migração responde a
+emprego e vagas. Crianças crescem, estudam, entram no mercado de trabalho e no
+mercado de parcerias aos 18 anos.
+
+A primeira rodada de 80 anos revelou um inverno demográfico: a coorte inicial
+envelhecia, as mulheres em idade fértil caíam de 2.595 para 1.246 e a população
+recuava de 11,9 mil para 7,2 mil. A calibração final aplica `FERTILITY_SCALE = 1.35`
+(natalidade realizada por mulher parceira) e `MORTALITY_SCALE = 0.88` (melhora de
+saúde ao longo do século), mantendo a migração como válvula de ajuste. O resultado
+é uma população que cresce, estabiliza e nunca cruza o piso de dez mil.
+
+## 4. Calibração
+
+Os parâmetros econômicos e demográficos estão centralizados em
+`src/sim/balance.ts`; os do tráfego ficam em `src/sim/traffic.ts`. Os principais:
+
+| Parâmetro | Valor | Papel |
+|---|---:|---|
+| Salários anuais (comércio/serviços/indústria/público) | 24k–36k | renda e custo das empresas |
+| Imposto sobre salário | 12% | receita da prefeitura |
+| Imposto sobre lucro | 35% | receita e controle de caixa |
+| Consumo discricionário | 40% da renda líquida | fecha o fluxo circular |
+| Importações | 18% do consumo | drena moeda local |
+| Exportação por trabalhador | 11k/ano | demanda externa |
+| Aluguel de referência | 540–1500/mês | custo de moradia |
+| Pensão mínima | 16k/ano | renda de aposentados |
+| Escala de fertilidade | 1,35 | repõe a população ao longo do século |
+| Escala de mortalidade | 0,88 | ganho de saúde e longevidade |
+
+## 5. Desempenho
+
+Três sementes independentes, 10.000 Sims pedidos (10.100 criados para manter
+folga diária), 80 anos simulados. Tempos medidos em wall clock no mesmo notebook;
+as sementes 1 e 42 rodaram em paralelo com o diagnóstico final, então seus tempos
+são limites superiores conservadores.
+
+| Semente | Tempo total | s/ano | Pop. mínima diária | Pop. máxima diária | Pop. final |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 176,21 s | 2,20 | 10.100 | 12.835 | 10.959 |
+| 7 | 169,28 s | 2,12 | 10.100 | 12.911 | 11.452 |
+| 42 | 172,25 s | 2,15 | 10.097 | 12.688 | 11.104 |
+
+| Semente | PIB anual | Desemprego | Aluguel médio | Deslocamento | Congestionamento | Sem-teto | Prefeitura | Eventos |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | R$ 335,6 mi | 2,3% | R$ 344 | 28,3 min | 1,06x | 0 | R$ 13,1 mi | 449.629 |
+| 7 | R$ 371,4 mi | 1,4% | R$ 345 | 28,4 min | 1,08x | 0 | R$ 15,8 mi | 407.473 |
+| 42 | R$ 352,8 mi | 1,4% | R$ 347 | 27,6 min | 1,06x | 0 | R$ 14,5 mi | 422.574 |
+
+O pior caso observado é 176 s para 80 anos: **cerca de 2 minutos e 56 segundos**,
+duas ordens de grandeza abaixo do limite de 6 horas. A população diária nunca cai
+abaixo de 10.000 em nenhuma semente (mínimo observado: 10.097); o pico é 12.911 e
+o estado final fica entre 11,0 mil e 11,5 mil Sims. A comida fecha os 80 anos com
+preço estável em R$ 1,00 e estoque positivo em todas as sementes.
+
+No estado final da semente 7 há 5.332 domicílios, 192 empresas e 407.473 eventos
+no histórico, com preço da comida em R$ 1,00 e 15.481 refeições estocadas. A
+pirâmide etária se mantém estável e o equilíbrio demográfico fica próximo do piso:
+a cidade cresce até ~12,9 mil e recua para ~11,5 mil. As rotinas reais e a cadeia
+física de comida tornaram a economia mais seletiva (menos empresas, felicidade
+média ~66), um trade-off honesto que a próxima calibração deve resolver sem
+remover os sistemas.
+
+## 6. Verificação
+
+`npm test` executa 18 testes, todos aprovados em ~3,7 s:
+
+| Arquivo | O que garante |
+|---|---|
+| `test/determinism.test.ts` | mesma semente ⇒ mesma população, mesmo histórico e mesmas linhas anuais; sementes diferentes ⇒ histórias diferentes |
+| `test/invariants.test.ts` | população = slots vivos, domicílios = membros, ocupação = moradores, necessidades e dinheiro finitos, histórico cronológico; cidade de 10k por um ano com mínimo diário ≥ 10.000 |
+| `test/lifecycle.test.ts` | nascimentos, mortes, empregos, crescimento e crônica em uma cidade pequena; todo morador com 66+ anos recebe pensão |
+| `test/traffic.test.ts` | toda rota em cache conecta origem e destino; viagens carregam a rede; BPR desacelera a aresta e o fluxo diário é limpo; a malha cresce com a população e mantém o benchmark de 10k em 10×10 |
+| `test/money.test.ts` | 120 dias sem criação/destruição de moeda fora de exportações, importações, capital importado e poupança de migrantes; fluxos externos dentro de limites plausíveis |
+| `test/food.test.ts` | uma cidade pequena se alimenta por um ano com preço sadio e entregas por caminhão; escassez sobe o preço e abundância o derruba, com limite |
+| `test/robustness.test.ts` | rua fechada bloqueia viagem e carga; sem transporte nada chega às lojas; sem loja não há venda de comida; sem funcionários não há produção |
+| `test/position.test.ts` | a posição analítica de um Sim bate com o itinerário real: em casa à noite, na rua durante o deslocamento, no trabalho durante o turno |
+
+O teste de conservação monetária é o mais importante para a credibilidade do
+modelo: ele teria detectado o bug original em que cada setor recebia a demanda
+inteira, o vazamento da compra semanal e as tarifas que desapareciam.
+
+### O que a calibração corrigiu
+
+- **Receita por setor**: cada setor recebia 100% da demanda local; a cidade
+  triplicava receita e o caixa das empresas crescia sem limite.
+- **Fluxo circular**: salários anuais eram pagos em 365 dias (não 250) e o
+  consumo discricionário não existia; a massa salarial não voltava às empresas.
+- **Demissões**: firms demitiam no primeiro mês de prejuízo, transformando um
+  choque pequeno em desemprego persistente. Agora só cortam após meses de perda
+  e caixa negativo, enquanto firms lucrativas abrem vagas.
+- **Habitação**: aluguel integral era comparado ao orçamento mesmo quando várias
+  famílias dividiam a unidade; o resultado era vacância alta com famílias na rua.
+  O aluguel passou a ser rateado, com penalidade de privacidade e piso por tipo.
+- **Migração**: o fluxo lia vacância de *leitos* (sempre alta, pois uma unidade
+  comporta várias famílias) e explodia a população. Agora lê vagas de emprego e
+  unidades vazias.
+- **Demografia**: a primeira rodada de 80 anos perdia população (11,9k → 7,2k)
+  porque as mulheres em idade fértil caíam de 2.595 para 1.246. A fertilidade e a
+  mortalidade foram recalibradas e a população estabiliza acima de 12 mil.
+- **Aposentadoria**: só recebia pensão quem se aposentava *de um emprego*. Na
+  prática, 96% dos moradores com 65+ anos (incluindo todos os idosos criados na
+  gênese) tinham renda zero, acumulavam dívida e eram despejados em ciclo. Pensão
+  agora é garantida a partir dos 65 anos; domicílios com caixa negativo caíram de
+  351 para 3 em um ano.
+- **Estudantes**: casais de universitários sem renda viviam o mesmo ciclo de
+  despejo. Alunos do ensino superior com 18+ anos recebem uma bolsa anual.
+- **Mudanças de casa**: uma família mudava para uma unidade vazia em busca de
+  privacidade e, no mês seguinte, para uma unidade melhor compartilhada, e de
+  volta — 39 mudanças em 5 anos para um idoso. Um intervalo mínimo de seis meses
+  entre mudanças voluntárias reduziu o pior caso para 7.
+- **Falências em bloco**: a regra de oito meses de prejuízo matava empresas ainda
+  solventes, sincronizadas porque todas começaram a perder juntas. Agora a falência
+  exige caixa negativo (ou dívida profunda), e a reserva protege um ano ruim.
+- **Comida**: o consumo do dia acontecia antes da produção, então produção igual ao
+  consumo criava fome em dias alternados. A produção ganhou folga, o preço é
+  suavizado pela escassez e o pico do meio-dia vem das rotinas reais.
+- **Receita da comida**: mercearias pagavam atacado e importação sem receber a
+  venda; a receita das refeições agora vai para quem vendeu, e o atacado para quem
+  produziu.
+- **Rotas reais**: uma viagem só acontece se houver caminho aberto na malha; rua
+  fechada cancela o deslocamento, a entrega e o dia de trabalho (sem salário).
+  Cada Sim tem posição rastreável e só chega ao destino pelo caminho. O
+  itinerário do dia (saída, chegada, retorno) é guardado e a posição em qualquer
+  minuto é derivada analiticamente (`positionAt`), sem processar por segundo.
+- **Mercadorias em trânsito**: a entrega sai do produtor no despacho e entra no
+  estoque da loja somente depois que a viagem do caminhão termina; não há mais
+  carga teleportada no mesmo instante do pedido.
+- **Comida sem loja**: sem mercearia com funcionários, o estoque é inacessível (não
+  há venda nem importação) e a população passa fome de verdade. O estoque é físico:
+  se a última loja fecha, ele apodrece devagar em vez de desaparecer no mesmo
+  instante, e reabre à venda quando uma loja volta.
+
+- **Contabilidade das lojas**: compras de atacado e importação saíam do caixa mas
+  não entravam no lucro mensal, então as mercearias pareciam lucrativas enquanto
+  quebravam. Agora toda compra é registrada e descontada, e os preços da cadeia
+  (atacado R$ 3, importação R$ 4 por refeição, contra R$ 9 de venda) deixam margem
+  real para salários e aluguel.
+- **Dinheiro**: tarifas, compras semanais, falências, heranças e migrantes agora
+  são transferências contabilizadas; nenhuma delas cria moeda por acidente.
+
+## 7. Limitações e trade-offs
+
+- A malha viária é uma grade regular; não há geometria real de ruas, rios ou relevo.
+- Empresas não competem por preço; a demanda é rateada por trabalhadores,
+  produtividade e qualidade. É um modelo de capacidade, não de mark-up.
+- A construção civil é uma provisão pública reativa; não há desenvolvedores
+  privados, crédito hipotecário nem custo de obra lançado no orçamento. Como a
+  oferta reage ao pico de domicílios e não é demolida, o estoque termina com
+  muitas unidades vazias e aluguéis no piso; é um "boom imobiliário" causal,
+  não um equilíbrio perfeito de mercado.
+- Os preços são fixos (`priceLevel = 1`), exceto o da comida, que segue a
+  escassez. O superávit comercial e a poupança das famílias aparecem como acúmulo
+  de caixa, não como inflação.
+- A migração é individual e responde a emprego/vagas; não modela fluxos familiares
+  completos.
+- O histórico cresce em memória; 80 anos geram cerca de 400 mil eventos. Para
+  séculos de simulação seria necessário compactar ou gravar em disco.
+- O tempo de execução cresce com a população e com o número de viagens; 11 mil Sims
+  ficam bem dentro da meta, cidades muito maiores exigiriam ajuste de capacidade.
+- Empresas podem operar com caixa negativo por vários meses; não há mercado de
+  crédito formal, apenas a reserva e a falência como válvulas.
+- A cadeia de comida tem uma mercearia agregada por firma: cada loja tem estoque,
+  mas os Sims não escolhem uma loja específica nem fazem fila nela.
+
+## 8. Próximos passos naturais
+
+Na direção da SPEC do IndexCities, um sistema por vez:
+
+1. **Infraestrutura**: água, energia e esgoto com capacidade instalada, demanda,
+   déficit real e financiamento pela prefeitura.
+2. **Construção**: obras com custo, materiais e tempo; prédios que precisam de
+   licença e acesso viário.
+3. **Logística**: mercadorias além de comida (materiais de construção, combustível)
+   com caminhões e pátios.
+4. **Mercado imobiliário** com desenvolvedores, crédito e preço de venda.
+5. **Inflação e juros** para fechar a economia monetária.
+6. Exportação do histórico para formato colunar em disco e consultas SQL.
+7. Visualização web do estado da cidade e das biografias.

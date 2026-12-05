@@ -1,0 +1,52 @@
+import type { World } from './world.ts';
+import { MIN_PER_DAY } from './constants.ts';
+import { settleEconomy, monthlyFirms, monthlyPeople, rebuildVacancies } from './economy.ts';
+import { settleTraffic, rebuildRoutes } from './traffic.ts';
+import { monthlyHousing } from './housing.ts';
+import { monthlyMigration } from './demography.ts';
+
+/**
+ * End-of-day pipeline.
+ *
+ * Order matters and encodes causality:
+ *  1. today's consumption becomes firms' revenue (money closes the loop);
+ *  2. today's vehicle load becomes tomorrow's travel times (lagged feedback);
+ *  3. once a month, firms settle, households pay rent, builders respond to
+ *     vacancy, people age their skills and migrants evaluate the city.
+ */
+export function finishDay(w: World, dayStart: number): void {
+  settleEconomy(w);
+  settleTraffic(w);
+
+  const now = dayStart + MIN_PER_DAY;
+  if ((w.day + 1) % 30 === 0) {
+    monthly(w, now);
+  }
+}
+
+function monthly(w: World, now: number): void {
+  w.rebuildLists();
+  rebuildVacancies(w);
+  monthlyPeople(w);
+  monthlyFirms(w, now);
+  monthlyHousing(w, now);
+  monthlyMigration(w, now);
+  recountLabor(w);
+  // Drivers learn: next month's routes reflect this month's congestion.
+  rebuildRoutes(w);
+}
+
+export function recountLabor(w: World): void {
+  let employed = 0;
+  let unemployed = 0;
+  const n = w.aliveSimCount;
+  const list = w.aliveSims;
+  for (let k = 0; k < n; k++) {
+    const i = list[k];
+    const age = (w.now() - w.sBirth[i]) / 525_600;
+    if (w.sJob[i] >= 0) employed++;
+    else if (age >= 18 && age < 65) unemployed++;
+  }
+  w.employed = employed;
+  w.unemployedAdults = unemployed;
+}
