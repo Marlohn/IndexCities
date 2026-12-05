@@ -42,12 +42,31 @@ compactadas mensalmente; slots são reutilizados por free lists.
 
 A unidade de tempo é **um minuto simulado** (`Int32`). O laço principal avança um dia
 por vez e processa uma fila de prioridade de eventos individuais (heap binário em
-arrays paralelos). Cada Sim agenda seu próprio evento diário; eventos substituídos
+arrays paralelos). Cada Sim tem **um evento pendente por vez**; eventos substituídos
 são invalidados por um selo de versão, sem necessidade de remover da heap.
 
-O dia de um Sim é causal: necessidades acumuladas desde a última atualização,
-idade, parceiro, trabalho, escola, saúde, dinheiro do domicílio e trânsito daquele
-minuto determinam a rotina, os deslocamentos, o consumo e o estado final.
+O dia de um Sim **não é processado de uma vez**: é uma cadeia de eventos
+independentes, executados em ordem cronológica e reavaliando o mundo a cada passo:
+
+```
+DAILY → DEPART → ARRIVE → SHIFT_END → SHOP → HOME → (próximo DAILY)
+```
+
+- `DAILY` apenas **planeja**: decide turno, modal e horário, e agenda a partida.
+- `DEPART` **reconfere a rota** naquele minuto: se uma rua fechou depois do
+  planejamento, a viagem é cancelada e o dia de trabalho é perdido (sem salário).
+- `ARRIVE` marca a chegada física ao trabalho e mede o atraso.
+- `SHIFT_END` é quando o trabalho realmente acontece: **produção** (só com o
+  trabalhador presente na empresa) e **salário** (só depois do turno), almoço da
+  despensa, e então a ida à mercearia ou a volta para casa.
+- `SHOP` é uma viagem física à mercearia: refeições só mudam de mão se a loja
+  existir, tiver funcionários, estoque, dinheiro e rota.
+- `HOME` é o retorno, o jantar da despensa e o agendamento do dia seguinte.
+
+A posição de cada Sim em qualquer minuto é derivada analiticamente do itinerário
+registrado (`positionAt`), sem processar por segundo. Planejar uma atividade não
+significa executá-la: é o mesmo Sim, no mesmo dia, com cada consequência
+condicionada ao evento anterior.
 
 ### Determinismo
 
@@ -168,33 +187,39 @@ são limites superiores conservadores.
 
 | Semente | Tempo total | s/ano | Pop. mínima diária | Pop. máxima diária | Pop. final |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 176,21 s | 2,20 | 10.100 | 12.835 | 10.959 |
-| 7 | 169,28 s | 2,12 | 10.100 | 12.911 | 11.452 |
-| 42 | 172,25 s | 2,15 | 10.097 | 12.688 | 11.104 |
+| 1 | 364,11 s | 4,55 | 10.101 | 12.603 | 10.811 |
+| 7 | 378,89 s | 4,74 | 10.100 | 12.875 | 11.059 |
+| 42 | 364,29 s | 4,55 | 10.099 | 12.670 | 10.580 |
 
 | Semente | PIB anual | Desemprego | Aluguel médio | Deslocamento | Congestionamento | Sem-teto | Prefeitura | Eventos |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | R$ 335,6 mi | 2,3% | R$ 344 | 28,3 min | 1,06x | 0 | R$ 13,1 mi | 449.629 |
-| 7 | R$ 371,4 mi | 1,4% | R$ 345 | 28,4 min | 1,08x | 0 | R$ 15,8 mi | 407.473 |
-| 42 | R$ 352,8 mi | 1,4% | R$ 347 | 27,6 min | 1,06x | 0 | R$ 14,5 mi | 422.574 |
+| 1 | R$ 378,6 mi | 2,2% | R$ 346 | 76,1 min | 1,60x | 0 | R$ 16,4 mi | 422.732 |
+| 7 | R$ 354,3 mi | 1,5% | R$ 345 | 76,7 min | 1,72x | 0 | R$ 15,8 mi | 437.462 |
+| 42 | R$ 337,9 mi | 1,9% | R$ 347 | 76,1 min | 1,63x | 0 | R$ 14,6 mi | 424.341 |
 
-O pior caso observado é 176 s para 80 anos: **cerca de 2 minutos e 56 segundos**,
+O pior caso observado é 379 s para 80 anos: **cerca de 6 minutos e 19 segundos**,
 duas ordens de grandeza abaixo do limite de 6 horas. A população diária nunca cai
-abaixo de 10.000 em nenhuma semente (mínimo observado: 10.097); o pico é 12.911 e
-o estado final fica entre 11,0 mil e 11,5 mil Sims. A comida fecha os 80 anos com
-preço estável em R$ 1,00 e estoque positivo em todas as sementes.
+abaixo de 10.000 em nenhuma semente (mínimo observado: 10.099); o pico é 12.875 e
+o estado final fica entre 10,6 mil e 11,1 mil Sims.
 
-No estado final da semente 7 há 5.332 domicílios, 192 empresas e 407.473 eventos
-no histórico, com preço da comida em R$ 1,00 e 15.481 refeições estocadas. A
-pirâmide etária se mantém estável e o equilíbrio demográfico fica próximo do piso:
-a cidade cresce até ~12,9 mil e recua para ~11,5 mil. As rotinas reais e a cadeia
-física de comida tornaram a economia mais seletiva (menos empresas, felicidade
-média ~66), um trade-off honesto que a próxima calibração deve resolver sem
-remover os sistemas.
+O deslocamento médio subiu de ~28 para ~76 min e a felicidade média caiu para
+~50: com o dia fatiado em eventos, as viagens se concentram nos horários reais de
+turno e o pico satura as vias. É o preço de um horário de pico verdadeiro, não de
+um erro de arquitetura; a próxima calibração deve tratar capacidade viária e
+oferta de transporte, sem desfazer o ciclo por eventos.
+
+No estado final da semente 7 há 5.235 domicílios, 196 empresas e 437.462 eventos
+no histórico, com preço da comida em R$ 1,00. O estoque das mercearias termina
+baixo (12 refeições), sinal de que a cadeia opera no limite no fim do século: a
+reposição acompanha o consumo, mas sem folga. A pirâmide etária se mantém estável
+e o equilíbrio demográfico fica próximo do piso: a cidade cresce até ~12,9 mil e
+recua para ~11,1 mil. As rotinas reais, a cadeia física de comida e o pico de
+trânsito verdadeiro tornaram a cidade mais seletiva (felicidade ~50). O próximo
+passo é calibrar capacidade viária e transporte, não simplificar o ciclo.
 
 ## 6. Verificação
 
-`npm test` executa 18 testes, todos aprovados em ~3,7 s:
+`npm test` executa 22 testes, todos aprovados em ~6,6 s:
 
 | Arquivo | O que garante |
 |---|---|
@@ -205,6 +230,7 @@ remover os sistemas.
 | `test/money.test.ts` | 120 dias sem criação/destruição de moeda fora de exportações, importações, capital importado e poupança de migrantes; fluxos externos dentro de limites plausíveis |
 | `test/food.test.ts` | uma cidade pequena se alimenta por um ano com preço sadio e entregas por caminhão; escassez sobe o preço e abundância o derruba, com limite |
 | `test/robustness.test.ts` | rua fechada bloqueia viagem e carga; sem transporte nada chega às lojas; sem loja não há venda de comida; sem funcionários não há produção |
+| `test/routine.test.ts` | o ciclo sai → viaja → chega → trabalha → recebe; nenhum salário antes da partida ou da chegada; produção só no fim do turno; rua fechada após o planejamento cancela a viagem e o salário; refeições compradas na loja e consumidas da despensa; cidade fechada não trabalha, produz nem abastece |
 | `test/position.test.ts` | a posição analítica de um Sim bate com o itinerário real: em casa à noite, na rua durante o deslocamento, no trabalho durante o turno |
 
 O teste de conservação monetária é o mais importante para a credibilidade do
@@ -254,6 +280,11 @@ inteira, o vazamento da compra semanal e as tarifas que desapareciam.
   Cada Sim tem posição rastreável e só chega ao destino pelo caminho. O
   itinerário do dia (saída, chegada, retorno) é guardado e a posição em qualquer
   minuto é derivada analiticamente (`positionAt`), sem processar por segundo.
+- **Dia fatiado em eventos**: salário, produção, almoço, compra e volta são
+  eventos separados. Antes, um único passe processava o dia inteiro: o
+  trabalhador recebia antes de sair de casa e a fazenda produzia sem ninguém
+  presente. Agora cada evento depende do anterior, e uma intervenção no meio do
+  dia (rua fechada) muda os eventos futuros.
 - **Mercadorias em trânsito**: a entrega sai do produtor no despacho e entra no
   estoque da loja somente depois que a viagem do caminhão termina; não há mais
   carga teleportada no mesmo instante do pedido.
