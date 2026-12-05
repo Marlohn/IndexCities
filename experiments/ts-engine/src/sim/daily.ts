@@ -4,6 +4,7 @@ import { settleEconomy, monthlyFirms, monthlyPeople, rebuildVacancies } from './
 import { settleTraffic, rebuildRoutes } from './traffic.ts';
 import { monthlyHousing } from './housing.ts';
 import { monthlyMigration } from './demography.ts';
+import { dailyInfrastructure, monthlyInfrastructure } from './infra.ts';
 
 /**
  * End-of-day pipeline.
@@ -19,6 +20,9 @@ export function finishDay(w: World, dayStart: number): void {
   settleTraffic(w);
 
   const now = dayStart + MIN_PER_DAY;
+  // Water, energy and sewage are served (or not) every day: a deficit has
+  // immediate consequences for firms and households.
+  dailyInfrastructure(w, now);
   if ((w.day + 1) % 30 === 0) {
     monthly(w, now);
   }
@@ -27,6 +31,7 @@ export function finishDay(w: World, dayStart: number): void {
 function monthly(w: World, now: number): void {
   w.rebuildLists();
   rebuildVacancies(w);
+  monthlyInfrastructure(w, now);
   monthlyPeople(w);
   monthlyFirms(w, now);
   monthlyHousing(w, now);

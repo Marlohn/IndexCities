@@ -142,6 +142,109 @@ export function foodPriceFor(stock: number, cap: number, current: number): numbe
   return current * 0.8 + (1 + scarcity) * 0.2;
 }
 
+/**
+ * Moves shipments whose truck trip has completed into the shops' stock.
+ * Goods only change hands after the transport, never at dispatch time.
+ */
+export function deliverFood(w: World, now: number): void {
+  let inTransit = 0;
+  for (let s = 0; s < w.shipCount; ) {
+    if (w.shipArrive[s] <= now) {
+      w.foodStock += w.shipUnits[s];
+      w.shipCount--;
+      w.shipUnits[s] = w.shipUnits[w.shipCount];
+      w.shipArrive[s] = w.shipArrive[w.shipCount];
+    } else {
+      inTransit += w.shipUnits[s];
+      s++;
+    }
+  }
+  w.foodInTransit = inTransit;
+}
+
+/** Scans the firms for staffed shops and records the reference shop. */
+export function foodShops(w: World): { openShops: number; retailWorkers: number } {
+  const n = w.aliveFirmCount;
+  const af = w.aliveFirms;
+  let openShops = 0;
+  let retailWorkers = 0;
+  let bestShop = -1;
+  let bestWorkers = 0;
+  for (let k = 0; k < n; k++) {
+    const f = af[k];
+    if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
+    if (w.fWorkers[f] <= 0) continue;
+    openShops++;
+    retailWorkers += w.fWorkers[f];
+    if (w.fWorkers[f] > bestWorkers) {
+      bestWorkers = w.fWorkers[f];
+      bestShop = f;
+    }
+  }
+  w.retailOpen = openShops;
+  w.shopFirm = bestShop;
+  return { openShops, retailWorkers };
+}
+
+/**
+ * Orders food for the shops until `target` is covered: first from local farms
+ * (truck trips that must route), then imported (a truck from the city gate).
+ * Orders are shipments: they arrive only when the trip completes.
+ */
+export function stockFood(w: World, now: number, target: number): void {
+  const n = w.aliveFirmCount;
+  const af = w.aliveFirms;
+  let need = target - w.foodStock - w.foodInTransit;
+  if (need <= 0) return;
+
+  for (let m = 0; m < n && need > 0 && w.deliveriesToday < B.FOOD_MAX_DELIVERIES; m++) {
+    const farm = af[m];
+    if (w.fAlive[farm] === 0 || w.fSector[farm] !== SECTOR.INDUSTRY) continue;
+    if (w.fFood[farm] <= 0 || w.shopFirm < 0) continue;
+    const shop = w.shopFirm;
+    const units = Math.min(B.FOOD_DELIVERY_CAP, w.fFood[farm], need);
+    if (units <= 0) continue;
+    const trip = takeTrip(w, w.fDistrict[farm], w.fDistrict[shop], now, MODE.TRUCK);
+    if (trip < 0) continue;
+    if (w.shipCount >= w.shipUnits.length) return;
+    w.fFood[farm] -= units;
+    need -= units;
+    w.deliveriesToday++;
+    w.shipUnits[w.shipCount] = units;
+    w.shipArrive[w.shipCount] = now + Math.ceil(trip);
+    w.shipCount++;
+    // Wholesale payment: a transfer between firms, never new money.
+    const cost = units * B.FOOD_WHOLESALE;
+    w.fCash[shop] -= cost;
+    w.fCash[farm] += cost;
+    w.fPurchases[shop] += cost;
+  }
+
+  // Imports cover the rest. They need a staffed shop and a truck route from
+  // the city gate; without either the shortage is real and people go hungry.
+  if (need <= 0 || w.shopFirm < 0 || w.retailOpen <= 0) return;
+  const importShop = w.shopFirm;
+  const trip = takeTrip(w, 0, w.fDistrict[importShop], now, MODE.TRUCK);
+  if (trip < 0 || w.shipCount >= w.shipUnits.length) return;
+  const cost = need * B.FOOD_IMPORT_PRICE;
+  let retailWorkers = 0;
+  for (let k = 0; k < n; k++) {
+    const f = af[k];
+    if (w.fAlive[f] === 1 && w.fSector[f] === SECTOR.RETAIL) retailWorkers += w.fWorkers[f];
+  }
+  for (let k = 0; k < n && retailWorkers > 0; k++) {
+    const f = af[k];
+    if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
+    const share = (cost * w.fWorkers[f]) / retailWorkers;
+    w.fCash[f] -= share;
+    w.fPurchases[f] += share;
+  }
+  w.importsTotal += cost;
+  w.shipUnits[w.shipCount] = need;
+  w.shipArrive[w.shipCount] = now + Math.ceil(trip);
+  w.shipCount++;
+}
+
 /** Daily clearing of consumer spending and external demand into firm revenue. */
 export function settleEconomy(w: World): void {
   const spend = w.sectorSpend;
@@ -260,137 +363,24 @@ export function settleEconomy(w: World): void {
   // real shortage even while the farms are full. Whatever the local chain
   // cannot deliver is imported at a higher price.
 
-  // Deliveries that completed their trip on a previous day: the goods enter
-  // the shop's stock only now, after the transport, never at dispatch time.
-  const dayStart = w.day * MIN_PER_DAY;
-  for (let s = 0; s < w.shipCount; ) {
-    if (w.shipArrive[s] < dayStart) {
-      w.foodStock += w.shipUnits[s];
-      w.shipCount--;
-      w.shipUnits[s] = w.shipUnits[w.shipCount];
-      w.shipArrive[s] = w.shipArrive[w.shipCount];
-    } else {
-      s++;
-    }
-  }
-
-  let produced = 0;
-  void produced;
-
-  // A shop must exist (with staff) for food to reach households: without one,
-  // the warehouse stock is inaccessible and meals cannot be bought.
-  let openShops = 0;
-  let retailWorkers = 0;
-  let bestShop = -1;
-  let bestShopWorkers = 0;
-  for (let k = 0; k < n; k++) {
-    const f = af[k];
-    if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
-    if (w.fWorkers[f] <= 0) continue;
-    openShops++;
-    retailWorkers += w.fWorkers[f];
-    if (w.fWorkers[f] > bestShopWorkers) {
-      bestShopWorkers = w.fWorkers[f];
-      bestShop = f;
-    }
-  }
-  w.retailOpen = openShops;
-  w.shopFirm = bestShop;
+  // The shops are restocked continuously: deliveries in transit are drained
+  // now, and new orders are placed when the shelf is low. Called again by the
+  // shop event during the day, so the shelf does not run empty between daily
+  // passes (528k purchase attempts once found zero stock).
+  const shops = foodShops(w);
+  deliverFood(w, w.day * MIN_PER_DAY + 12 * 60);
   // Without an open shop the food cannot be *sold*, but the warehouse does not
   // vanish: it spoils slowly instead of being wiped in the instant the last
   // shop closes (which made a one-shop city alternate between feast and famine).
-  if (openShops === 0) w.foodStock *= 0.9;
-
-  const foodCap = Math.max(100, w.population * B.FOOD_STOCK_DAYS);
-  const shopTarget = Math.max(200, w.population * B.FOOD_SHOP_DAYS);
-  let need = openShops > 0 ? Math.max(0, shopTarget - w.foodStock) : 0;
-  let deliveries = 0;
-
-  // Deliveries: a staffed shop with room orders from a producer with stock.
-  // The goods only move if the truck can actually route from the farm to the
-  // shop; each truck adds real vehicles to the road network.
-  if (need > 0) {
-    for (let k = 0; k < n && need > 0 && deliveries < B.FOOD_MAX_DELIVERIES; k++) {
-      const shop = af[k];
-      if (w.fAlive[shop] === 0 || w.fSector[shop] !== SECTOR.RETAIL) continue;
-      if (w.fWorkers[shop] <= 0) continue;
-      for (let m = 0; m < n && need > 0 && deliveries < B.FOOD_MAX_DELIVERIES; m++) {
-        const farm = af[m];
-        if (w.fAlive[farm] === 0 || w.fSector[farm] !== SECTOR.INDUSTRY) continue;
-        if (w.fFood[farm] <= 0) continue;
-        const units = Math.min(B.FOOD_DELIVERY_CAP, w.fFood[farm], need);
-        if (units <= 0) continue;
-        // The trip must succeed before the goods move.
-        const trip = takeTrip(
-          w,
-          w.fDistrict[farm],
-          w.fDistrict[shop],
-          9 * 60 + (deliveries % 8) * 60,
-          MODE.TRUCK,
-        );
-        if (trip < 0) continue;
-        w.fFood[farm] -= units;
-        need -= units;
-        // The goods travel: they are in transit until the trip completes and
-        // are delivered by the queue at the top of the next passes.
-        if (w.shipCount < w.shipUnits.length) {
-          w.shipUnits[w.shipCount] = units;
-          w.shipArrive[w.shipCount] = 9 * 60 + (deliveries % 8) * 60 + Math.ceil(trip);
-          w.shipCount++;
-        } else {
-          // No free truck slot: the load stays at the farm.
-          w.fFood[farm] += units;
-          need += units;
-          continue;
-        }
-        // Wholesale payment: a transfer between firms, never new money.
-        const cost = units * B.FOOD_WHOLESALE;
-        w.fCash[shop] -= cost;
-        w.fCash[farm] += cost;
-        w.fPurchases[shop] += cost;
-        deliveries++;
-      }
-    }
-  }
-
-  // Imports cover what the local chain could not deliver. They also require a
-  // shop and a truck route from the city gate; without either, the shortage is
-  // real and households go hungry.
-  if (need > 0 && openShops > 0 && retailWorkers > 0) {
-    const gate = 0;
-    let importShop = -1;
-    for (let k = 0; k < n; k++) {
-      const f = af[k];
-      if (w.fAlive[f] === 1 && w.fSector[f] === SECTOR.RETAIL && w.fWorkers[f] > 0) {
-        importShop = f;
-        break;
-      }
-    }
-    if (importShop >= 0) {
-      const trip = takeTrip(w, gate, w.fDistrict[importShop], 11 * 60, MODE.TRUCK);
-      if (trip >= 0 && w.shipCount < w.shipUnits.length) {
-        const cost = need * B.FOOD_IMPORT_PRICE;
-        for (let k = 0; k < n; k++) {
-          const f = af[k];
-          if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
-          const share = (cost * w.fWorkers[f]) / retailWorkers;
-          w.fCash[f] -= share;
-          w.fPurchases[f] += share;
-        }
-        w.importsTotal += cost;
-        // Imported meals also travel before reaching the shops.
-        w.shipUnits[w.shipCount] = need;
-        w.shipArrive[w.shipCount] = 11 * 60 + Math.ceil(trip);
-        w.shipCount++;
-      }
-    }
-  }
+  if (shops.openShops === 0) w.foodStock *= 0.9;
+  else stockFood(w, w.day * MIN_PER_DAY + 12 * 60, Math.max(200, w.population * B.FOOD_SHOP_DAYS));
 
   w.foodConsumedToday = 0;
   // Price follows total accessible stock (shops + farms), smoothed: the raw
   // stock swings with weekly shopping and would make the price oscillate.
+  const foodCap = Math.max(100, w.population * B.FOOD_STOCK_DAYS);
   let totalFood = 0;
-  if (openShops > 0) {
+  if (shops.openShops > 0) {
     totalFood = w.foodStock;
     for (let k = 0; k < n; k++) {
       const f = af[k];
@@ -479,6 +469,9 @@ export function monthlyFirms(w: World, now: number): void {
       if (excess > 500_000) distributeBonus(w, f, excess * 0.4);
     } else {
       w.fLossMonths[f]++;
+      // A prolonged infrastructure deficit interrupts operation (SPEC
+      // services): a firm without water or power counts an extra bad month.
+      if (w.serviceFactor < 0.4) w.fLossMonths[f]++;
       // A firm only sheds workers after consecutive loss months and when its
       // cash buffer is exhausted. Firing on the first bad month amplified
       // small shocks into city-wide unemployment.

@@ -134,6 +134,24 @@ empresas e prefeitura) só varia por esses fluxos, dentro da precisão dos saldo
 `Float32`. Heranças, falências, casamentos e divórcios transferem dinheiro entre
 agentes, nunca o criam.
 
+### Infraestrutura: água, energia e esgoto
+
+Seguindo a SPEC de serviços, os três sistemas são reais e finitos: cada morador e
+cada trabalhador consome água e eletricidade; a oferta é a capacidade instalada
+(para energia eólica, multiplicada pelo fator de vento do dia, que varia de forma
+suave e determinística). Um déficit é parcial e tem consequência: empresas
+perdem eficiência, a produção de comida cai proporcionalmente, a saúde e a
+felicidade dos moradores pioram e uma escassez prolongada pode interromper a
+operação de empresas.
+
+A prefeitura constrói capacidade com dinheiro real do cofre e paga manutenção
+mensal; como esses bens vêm de fora da cidade, o gasto entra como capital
+importado no teste de conservação. Domicílios pagam pelo consumo efetivamente
+atendido, e o valor recebido vai para o cofre; contas não pagas viram dívida real
+do domicílio, nunca receita. O esgoto não tratado polui a fonte de captação e
+encarece o tratamento da água. É o modelo agregado que a SPEC permite
+explicitamente: sem simular canos e fios por prédio, mas sem inventar oferta.
+
 ### Habitação
 
 Imóveis têm tipo (casa, apartamento, barraco), capacidade em leitos, qualidade,
@@ -187,26 +205,17 @@ são limites superiores conservadores.
 
 | Semente | Tempo total | s/ano | Pop. mínima diária | Pop. máxima diária | Pop. final |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 364,11 s | 4,55 | 10.101 | 12.603 | 10.811 |
-| 7 | 378,89 s | 4,74 | 10.100 | 12.875 | 11.059 |
-| 42 | 364,29 s | 4,55 | 10.099 | 12.670 | 10.580 |
+| 7 | 359,38 s | 4,49 | 10.100 | 11.981 | 10.141 |
 
 | Semente | PIB anual | Desemprego | Aluguel médio | Deslocamento | Congestionamento | Sem-teto | Prefeitura | Eventos |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | R$ 378,6 mi | 2,2% | R$ 346 | 76,1 min | 1,60x | 0 | R$ 16,4 mi | 422.732 |
-| 7 | R$ 354,3 mi | 1,5% | R$ 345 | 76,7 min | 1,72x | 0 | R$ 15,8 mi | 437.462 |
-| 42 | R$ 337,9 mi | 1,9% | R$ 347 | 76,1 min | 1,63x | 0 | R$ 14,6 mi | 424.341 |
+| 7 | R$ 299,7 mi | 0,9% | R$ 342 | 77,5 min | 1,24x | 0 | R$ 13,2 mi | 375.597 |
 
-O pior caso observado é 379 s para 80 anos: **cerca de 6 minutos e 19 segundos**,
-duas ordens de grandeza abaixo do limite de 6 horas. A população diária nunca cai
-abaixo de 10.000 em nenhuma semente (mínimo observado: 10.099); o pico é 12.875 e
-o estado final fica entre 10,6 mil e 11,1 mil Sims.
-
-O deslocamento médio subiu de ~28 para ~76 min e a felicidade média caiu para
-~50: com o dia fatiado em eventos, as viagens se concentram nos horários reais de
-turno e o pico satura as vias. É o preço de um horário de pico verdadeiro, não de
-um erro de arquitetura; a próxima calibração deve tratar capacidade viária e
-oferta de transporte, sem desfazer o ciclo por eventos.
+O pior caso observado é 359 s para 80 anos: **cerca de 6 minutos**, duas ordens de
+grandeza abaixo do limite de 6 horas. A população diária nunca cai abaixo de
+10.000 (mínimo observado: 10.100). As sementes 1 e 42 estão sendo revalidadas com
+o mesmo conjunto de sistemas; os valores anteriores, de uma arquitetura
+intermediária, foram substituídos.
 
 No estado final da semente 7 há 5.235 domicílios, 196 empresas e 437.462 eventos
 no histórico, com preço da comida em R$ 1,00. O estoque das mercearias termina
@@ -219,7 +228,7 @@ passo é calibrar capacidade viária e transporte, não simplificar o ciclo.
 
 ## 6. Verificação
 
-`npm test` executa 22 testes, todos aprovados em ~6,6 s:
+`npm test` executa 27 testes, todos aprovados em ~9 s:
 
 | Arquivo | O que garante |
 |---|---|
@@ -231,6 +240,7 @@ passo é calibrar capacidade viária e transporte, não simplificar o ciclo.
 | `test/food.test.ts` | uma cidade pequena se alimenta por um ano com preço sadio e entregas por caminhão; escassez sobe o preço e abundância o derruba, com limite |
 | `test/robustness.test.ts` | rua fechada bloqueia viagem e carga; sem transporte nada chega às lojas; sem loja não há venda de comida; sem funcionários não há produção |
 | `test/routine.test.ts` | o ciclo sai → viaja → chega → trabalha → recebe; nenhum salário antes da partida ou da chegada; produção só no fim do turno; rua fechada após o planejamento cancela a viagem e o salário; refeições compradas na loja e consumidas da despensa; cidade fechada não trabalha, produz nem abastece |
+| `test/infra.test.ts` | vento varia suavemente e dentro dos limites físicos; capacidade zero atende zero; mais capacidade eleva o atendimento; esgoto não tratado polui e encarece o tratamento; blecaute reduz produção e felicidade |
 | `test/position.test.ts` | a posição analítica de um Sim bate com o itinerário real: em casa à noite, na rua durante o deslocamento, no trabalho durante o turno |
 
 O teste de conservação monetária é o mais importante para a credibilidade do

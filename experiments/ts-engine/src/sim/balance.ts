@@ -60,6 +60,28 @@ export const B = {
   /** Annual support for students in higher education living away from parents.
    * Without it, student couples had zero income and cycled through eviction. */
   STUDENT_GRANT: 9_600,
+
+  // ---- infrastructure: water, energy, sewage (per day, per person/worker) --
+  /** Cubic metres per resident and per worker per day. */
+  WATER_PER_PERSON: 0.15,
+  WATER_PER_WORKER: 0.1,
+  /** MWh per resident and per worker per day. */
+  ENERGY_PER_PERSON: 0.006,
+  ENERGY_PER_WORKER: 0.01,
+  /** Tariffs paid by consumers to the city treasury. */
+  WATER_PRICE: 4,
+  ENERGY_PRICE: 300,
+  /** Capacity of one plant and its construction cost (treasury money). */
+  WATER_PLANT_CAP: 3_000,
+  COST_WATER_PLANT: 2_000_000,
+  WIND_TURBINE_CAP: 20,
+  COST_WIND_TURBINE: 1_500_000,
+  SEWAGE_PLANT_CAP: 2_500,
+  COST_SEWAGE_PLANT: 1_200_000,
+  /** Monthly upkeep per unit of installed capacity. */
+  UPKEEP_WATER: 0.4,
+  UPKEEP_ENERGY: 6,
+  UPKEEP_SEWAGE: 0.3,
   /** Meals produced per industry worker per day. Calibrated so a mature 10k
    * city produces slightly more than it eats and keeps a buffer. */
   FOOD_PER_WORKER_DAY: 40,

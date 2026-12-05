@@ -3,6 +3,7 @@ import { B } from './balance.ts';
 import { clamp } from '../core/math.ts';
 import { MIN_PER_DAY, MIN_PER_YEAR, SECTOR, SEV } from './constants.ts';
 import { takeTrip, pickMode, MODE } from './traffic.ts';
+import { deliverFood, foodShops, stockFood } from './economy.ts';
 
 /**
  * The working day of one Sim as a chain of independent events.
@@ -139,10 +140,13 @@ export function shiftEnd(w: World, i: number, now: number): void {
   w.sFood[i] = clamp(w.sFood[i] + eatFromPantry(w, i, B.MEAL_LUNCH), 0, 100);
 
   if (f >= 0 && w.fAlive[f] === 1) {
-    // Production only while the worker is actually present at the firm.
+    // Production only while the worker is actually present at the firm, and
+    // only with the water and power the firm actually receives: a blackout
+    // stops the machines, it does not just lower a number.
     if (w.fSector[f] === SECTOR.INDUSTRY) {
-      w.fFood[f] = Math.min(B.FOOD_FIRM_CAP, w.fFood[f] + B.FOOD_PER_WORKER_DAY);
-      w.foodProducedToday += B.FOOD_PER_WORKER_DAY;
+      const made = B.FOOD_PER_WORKER_DAY * w.serviceFactor;
+      w.fFood[f] = Math.min(B.FOOD_FIRM_CAP, w.fFood[f] + made);
+      w.foodProducedToday += made;
     }
     // The wage is paid after the work, never before the departure.
     const gross = (w.sSalary[i] / 250) * Math.max(0.75, 1 - late / 480);
@@ -178,6 +182,13 @@ export function shiftEnd(w: World, i: number, now: number): void {
 /** A real errand to a shop: meals only change hands after the trip. */
 export function shop(w: World, i: number, now: number): void {
   const h = w.sHousehold[i];
+  // The shelf is restocked on demand: deliveries that already arrived are
+  // unloaded, and a low shelf dispatches trucks right now (they arrive after
+  // their trip, never instantly).
+  deliverFood(w, now);
+  foodShops(w);
+  const target = Math.max(200, w.population * B.FOOD_SHOP_DAYS);
+  if (w.foodStock < target * 0.5) stockFood(w, now, target);
   const shopFirm = w.shopFirm;
   const home = w.sHome[i];
   const origin = home >= 0 ? w.oDistrict[home] : w.sPos[i];

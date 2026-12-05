@@ -140,6 +140,11 @@ export function genesis(w: World): void {
     w.fQuality[f] = 0.3 + w.rng.float() * 0.5;
   }
   w.treasury = 2_000_000;
+  // Initial infrastructure sized for the genesis city: one water plant, a wind
+  // farm, one sewage plant. Capacity is finite from day one.
+  w.waterCapacity = B.WATER_PLANT_CAP;
+  w.energyCapacity = 8 * B.WIND_TURBINE_CAP;
+  w.sewageCapacity = B.SEWAGE_PLANT_CAP;
   // Three days of meals in the warehouse: enough to start without a first-day
   // famine while production ramps up.
   w.foodStock = target * 3;

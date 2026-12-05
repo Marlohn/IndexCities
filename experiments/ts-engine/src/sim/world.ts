@@ -161,6 +161,8 @@ export class World {
   hMovedAt: Int32Array;
   /** Meals stored at home, bought on real shopping trips. */
   hPantry: Float32Array;
+  /** Unpaid water/energy bills: real debt to the city, never revenue. */
+  hDebt: Float32Array;
   householdCount = 0;
 
   // ---------------------------------------------------------------- Homes (SoA)
@@ -316,6 +318,39 @@ export class World {
   mealsEatenToday = 0;
   /** The retail firm Sims visit to buy food; -1 when none is staffed. */
   shopFirm = -1;
+  /** Truck deliveries dispatched today (fleet budget, reset each day). */
+  deliveriesToday = 0;
+  /** Meals on trucks, not yet in any shop. */
+  foodInTransit = 0;
+
+  // ------------------------------------------------------------ infrastructure
+  /** Installed municipal capacity (units per day). */
+  waterCapacity = 0;
+  energyCapacity = 0;
+  sewageCapacity = 0;
+  /** Demand and effective supply of the last daily pass. */
+  waterDemand = 0;
+  energyDemand = 0;
+  sewageDemand = 0;
+  waterSupply = 0;
+  energySupply = 0;
+  /** Share of demand actually served (0..1): a deficit is partial, never a
+   * silent full service. */
+  waterServed = 1;
+  energyServed = 1;
+  sewageServed = 1;
+  /** Production/household factor from the worst served service. */
+  serviceFactor = 1;
+  /** Smooth daily wind factor for the wind farm. */
+  windFactor = 1;
+  /** Pollution of the natural water source from untreated sewage. */
+  pollution = 0;
+  /** Multiplier on treatment cost caused by pollution. */
+  waterTreatmentCost = 1;
+  infraUpkeepMonth = 0;
+  infraBuiltMonth = 0;
+  infraBilledMonth = 0;
+  infraReceivedMonth = 0;
 
   /** Yearly aggregates, one row per simulated year. */
   yearly: YearStats[] = [];
@@ -439,6 +474,7 @@ export class World {
     this.hIncome = hf();
     this.hMovedAt = h32(-1);
     this.hPantry = hf();
+    this.hDebt = hf();
 
     const O = cfg.homeCapacity;
     const o32 = (fill = 0): Int32Array => {
@@ -974,6 +1010,7 @@ export class World {
     w.mealsBoughtToday = 0;
     w.mealsEatenToday = 0;
     w.foodProducedToday = 0;
+    w.deliveriesToday = 0;
 
     while (heap.peekTime() < dayEnd) {
       heap.pop();

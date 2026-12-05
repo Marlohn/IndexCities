@@ -386,6 +386,8 @@ export function planDay(w: World, i: number, now: number): void {
   let healthTarget = 88 - Math.max(0, age - 45) * 1.1;
   healthTarget -= (100 - needAvg) * B.HUNGER_HEALTH_PENALTY;
   if (food < 20) healthTarget -= 15;
+  // Lack of clean water and power is a health hazard, not a cosmetic number.
+  if (w.serviceFactor < 0.95) healthTarget -= (1 - w.serviceFactor) * 12;
   healthTarget = clamp(healthTarget, 5, 100);
   w.sHealth[i] = clamp(w.sHealth[i] + (healthTarget - w.sHealth[i]) * B.HEALTH_RECOVERY, 0, 100);
 
@@ -398,6 +400,8 @@ export function planDay(w: World, i: number, now: number): void {
   if (hCash < 0) hapTarget -= 15;
   if (food < 25) hapTarget -= 10;
   if (missedWork) hapTarget -= 8;
+  // Blackouts and water shortages are felt personally.
+  if (w.serviceFactor < 0.8) hapTarget -= (0.8 - w.serviceFactor) * 30;
   hapTarget = clamp(hapTarget, 0, 100);
   w.sHappiness[i] = clamp(w.sHappiness[i] + (hapTarget - w.sHappiness[i]) * B.HAPPINESS_RECOVERY, 0, 100);
 
