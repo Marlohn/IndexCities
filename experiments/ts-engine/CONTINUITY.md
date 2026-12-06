@@ -17,14 +17,25 @@ Atualizado a cada ciclo validado.
 ## Evidências reproduzíveis
 
 ```bash
-node --test "test/*.test.ts"                                  # 31 testes
+node --test "test/*.test.ts"                                  # 39 testes
 node src/run.ts run --pop 10000 --years 80 --seed 7           # benchmark
 node src/run.ts story --pop 2000 --years 5 --seed 7           # biografia real
+node src/run.ts census --pop 10000 --years 1 --seed 42        # censo comparável
 node orchestration/orchestrate.ts status                      # estado do ciclo
+node tools/compare_census.ts                                 # oráculo TS x C# oficial
 ```
 
 Arquivos de resultado citados no relatório ficam em `tmp/` (não versionado):
 `tests_*.txt`, `res_s*.txt`, `tax_s*.txt`.
+
+## Ciclos registrados
+
+- **Ciclo 1 (oráculo)**: `ORACLE_PROTOCOL.md` + `tools/compare_census.ts` criados por
+  subagente desenvolvedor; avaliados pelo orquestrador (testes 39/39, ferramenta
+  reproduzida com exit 0). 11 métricas comparáveis passaram; maior lacuna: saúde
+  média (−18,4) e ausência de cenário comum entre os motores. Próxima pergunta:
+  cenário comum mínimo (fixture `grid` oficial × cidade TS equivalente com o mesmo
+  estímulo, ex. crescimento) para comparar a **reação**, não só o repouso.
 
 ## Hipóteses descartadas (e por quê)
 

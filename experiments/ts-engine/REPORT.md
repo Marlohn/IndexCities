@@ -259,7 +259,7 @@ transporte, não simplificar o ciclo.
 
 ## 6. Verificação
 
-`npm test` executa 31 testes, todos aprovados em ~10 s:
+`npm test` executa 39 testes, todos aprovados em ~18 s:
 
 | Arquivo | O que garante |
 |---|---|
