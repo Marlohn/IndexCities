@@ -228,19 +228,19 @@ são limites superiores conservadores.
 
 | Semente | Tempo total | s/ano | Pop. mínima diária | Pop. máxima diária | Pop. final |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 432,46 s | 5,41 | 10.101 | 13.493 | 13.493 |
-| 7 | 459,76 s | 5,75 | 10.100 | 14.353 | 14.334 |
-| 42 | 449,89 s | 5,62 | 10.100 | 14.043 | 14.038 |
+| 1 | 514,65 s | 6,43 | 10.101 | 15.085 | 15.083 |
+| 7 | 527,20 s | 6,59 | 10.100 | 15.497 | 15.495 |
+| 42 | 516,51 s | 6,46 | 10.098 | 15.346 | 15.341 |
 
 | Semente | PIB anual | Desemprego | Aluguel médio | Deslocamento | Congestionamento | Sem-teto | Prefeitura | Eventos |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | R$ 330,7 mi | 3,6% | R$ 306 | 75,8 min | 1,39x | 0 | R$ 960 mi | 1.363.104 |
-| 7 | R$ 341,1 mi | 3,3% | R$ 307 | 75,5 min | 1,38x | 0 | R$ 960 mi | 1.436.763 |
-| 42 | R$ 324,4 mi | 2,7% | R$ 307 | 74,8 min | 1,38x | 0 | R$ 920 mi | 1.371.818 |
+| 1 | R$ 342,8 mi | 2,1% | R$ 344 | 75,1 min | 1,41x | 0 | R$ 1,24 bi | 970.951 |
+| 7 | R$ 351,6 mi | 2,1% | R$ 357 | 77,4 min | 1,52x | 0 | R$ 1,21 bi | 1.009.997 |
+| 42 | R$ 341,7 mi | 2,6% | R$ 349 | 76,7 min | 1,45x | 0 | R$ 1,40 bi | 1.001.245 |
 
-O pior caso observado é 460 s para 80 anos: **cerca de 7 minutos e 40 segundos**,
+O pior caso observado é 527 s para 80 anos: **cerca de 8 minutos e 47 segundos**,
 duas ordens de grandeza abaixo do limite de 6 horas. A população diária nunca cai
-abaixo de 10.000 nas três sementes (mínimo observado: 10.100), e as três usam o
+abaixo de 10.000 nas três sementes (mínimo observado: 10.098), e as três usam o
 mesmo commit final.
 
 O deslocamento médio de ~75 min e a felicidade de ~55 refletem o horário de

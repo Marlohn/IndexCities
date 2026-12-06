@@ -213,8 +213,12 @@ export function shop(w: World, i: number, now: number): void {
   }
   const arriveShop = now + Math.ceil(t1);
   // Buy what the shop can sell, the household can pay and the pantry can hold.
+  // The month's rent is reserved: groceries must not consume the money that
+  // keeps the family housed (the arrears loop was fed by exactly that).
   const price = mealPrice(w);
-  const money = h >= 0 ? w.hCash[h] : w.sCash[i];
+  const cash = h >= 0 ? w.hCash[h] : w.sCash[i];
+  const reserve = h >= 0 ? w.hRent[h] : 0;
+  const money = Math.max(0, cash - reserve);
   const space = h >= 0 ? pantryCapacity(w, h) - w.hPantry[h] : 0;
   const units = Math.floor(Math.min(w.foodStock, price > 0 ? money / price : 0, Math.max(0, space)));
   if (units > 0 && h >= 0) {
