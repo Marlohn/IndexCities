@@ -31,10 +31,12 @@ export function finishDay(w: World, dayStart: number): void {
 function monthly(w: World, now: number): void {
   w.rebuildLists();
   rebuildVacancies(w);
+  // Rent is charged before utility tariffs: a household's shelter obligation
+  // has priority, and both unpaid amounts stay as real debts.
+  monthlyHousing(w, now);
   monthlyInfrastructure(w, now);
   monthlyPeople(w);
   monthlyFirms(w, now);
-  monthlyHousing(w, now);
   monthlyMigration(w, now);
   recountLabor(w);
   // Drivers learn: next month's routes reflect this month's congestion.

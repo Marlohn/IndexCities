@@ -155,8 +155,9 @@ export function monthlyHousing(w: World, now: number): void {
     // Shared homes split the rent between their households.
     const rent = w.oRent[home] / Math.max(1, w.oHouseholds[home]);
     w.hRent[h] = rent;
-    const utilities = B.UTILITIES_DAY * 30;
-    const due = rent + utilities;
+    // Water and electricity are billed separately, by real consumption
+    // (monthlyInfrastructure), so the rent charge is only the rent.
+    const due = rent;
     // No fictitious negative balance (SPEC): the household pays what it has
     // and the rest becomes real arrears owed to the owner or the city.
     const paid = Math.min(Math.max(0, cash[h]), due);
