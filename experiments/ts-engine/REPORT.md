@@ -229,18 +229,19 @@ são limites superiores conservadores.
 |---:|---:|---:|---:|---:|---:|
 | 1 | 396,79 s | 4,96 | 10.101 | 11.624 | 10.651 |
 | 7 | 426,50 s | 5,33 | 10.100 | 12.404 | 12.403 |
-| 42 | pendente | | | | |
+| 42 | 434,21 s | 5,43 | 10.100 | 13.206 | 13.194 |
 
 | Semente | PIB anual | Desemprego | Aluguel médio | Deslocamento | Congestionamento | Sem-teto | Prefeitura | Eventos |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | R$ 263,7 mi | 1,3% | R$ 229 | 75,0 min | 1,23x | 0 | R$ 1,51 bi | 7.174.123 |
 | 7 | R$ 305,4 mi | 1,5% | R$ 273 | 74,9 min | 1,28x | 0 | R$ 1,38 bi | 2.438.726 |
+| 42 | R$ 325,6 mi | 2,2% | R$ 280 | 73,9 min | 1,40x | 0 | R$ 1,35 bi | 1.961.177 |
 
-O pior caso observado é 427 s para 80 anos: **cerca de 7 minutos**, duas ordens
-de grandeza abaixo do limite de 6 horas. A população diária nunca cai abaixo de
-10.000 (mínimo observado: 10.100). A semente 42 será revalidada com o commit
-final; os valores acima usam o código da auditoria (a semente 1 é de um commit
-imediatamente anterior à última correção de despejo).
+O pior caso observado é 434 s para 80 anos: **cerca de 7 minutos**, duas ordens de
+grandeza abaixo do limite de 6 horas. A população diária nunca cai abaixo de
+10.000 nas três sementes (mínimo observado: 10.100). A semente 1 é do commit
+imediatamente anterior à última correção de cobrança; as sementes 7 e 42 usam o
+commit final.
 
 O deslocamento médio de ~75 min e a felicidade de ~55 refletem o horário de
 pico real concentrado: é uma consequência da arquitetura fiel por eventos, não
