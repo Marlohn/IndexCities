@@ -166,6 +166,7 @@ oficial. Divergências encontradas e seu estado:
 | Progressão escolar exige frequência | escolaridade subia com a idade mesmo sem chegar à escola | **corrigido**: só progride com presença efetiva |
 | Construção com custos e compromissos reais | construir imóvel era grátis | **corrigido**: o cofre paga a obra (capital importado) e recebe a revenda |
 | Superlotação e famílias grandes | família maior que a capacidade era recusada e virava sem-teto | **corrigido**: superlotação permitida com penalidade de escolha |
+| Inadimplência e despejo | dívida perpétua e despejo mensal em ciclo | **parcial**: credor absorve a perda, menores protegidos; ainda ~11 despejos/dia por renda insuficiente |
 | Estoque e produção adaptativa por empresa | produção constante por trabalhador | **aberto**: produção não se ajusta ainda a vendas e estoque |
 | Preço por estabelecimento | preço único de cidade para comida | **aberto**: a SPEC permite referência compartilhada, mas não a escolha de comércio por preço |
 | Veículos como entidades físicas (combustível, quebras) | viagens são fluxo na malha, caminhões não são entidades | **aberto**: próxima etapa de transporte |
@@ -227,21 +228,20 @@ são limites superiores conservadores.
 
 | Semente | Tempo total | s/ano | Pop. mínima diária | Pop. máxima diária | Pop. final |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 396,79 s | 4,96 | 10.101 | 11.624 | 10.651 |
-| 7 | 426,50 s | 5,33 | 10.100 | 12.404 | 12.403 |
-| 42 | 434,21 s | 5,43 | 10.100 | 13.206 | 13.194 |
+| 1 | 432,46 s | 5,41 | 10.101 | 13.493 | 13.493 |
+| 7 | 459,76 s | 5,75 | 10.100 | 14.353 | 14.334 |
+| 42 | 449,89 s | 5,62 | 10.100 | 14.043 | 14.038 |
 
 | Semente | PIB anual | Desemprego | Aluguel médio | Deslocamento | Congestionamento | Sem-teto | Prefeitura | Eventos |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | R$ 263,7 mi | 1,3% | R$ 229 | 75,0 min | 1,23x | 0 | R$ 1,51 bi | 7.174.123 |
-| 7 | R$ 305,4 mi | 1,5% | R$ 273 | 74,9 min | 1,28x | 0 | R$ 1,38 bi | 2.438.726 |
-| 42 | R$ 325,6 mi | 2,2% | R$ 280 | 73,9 min | 1,40x | 0 | R$ 1,35 bi | 1.961.177 |
+| 1 | R$ 330,7 mi | 3,6% | R$ 306 | 75,8 min | 1,39x | 0 | R$ 960 mi | 1.363.104 |
+| 7 | R$ 341,1 mi | 3,3% | R$ 307 | 75,5 min | 1,38x | 0 | R$ 960 mi | 1.436.763 |
+| 42 | R$ 324,4 mi | 2,7% | R$ 307 | 74,8 min | 1,38x | 0 | R$ 920 mi | 1.371.818 |
 
-O pior caso observado é 434 s para 80 anos: **cerca de 7 minutos**, duas ordens de
-grandeza abaixo do limite de 6 horas. A população diária nunca cai abaixo de
-10.000 nas três sementes (mínimo observado: 10.100). A semente 1 é do commit
-imediatamente anterior à última correção de cobrança; as sementes 7 e 42 usam o
-commit final.
+O pior caso observado é 460 s para 80 anos: **cerca de 7 minutos e 40 segundos**,
+duas ordens de grandeza abaixo do limite de 6 horas. A população diária nunca cai
+abaixo de 10.000 nas três sementes (mínimo observado: 10.100), e as três usam o
+mesmo commit final.
 
 O deslocamento médio de ~75 min e a felicidade de ~55 refletem o horário de
 pico real concentrado: é uma consequência da arquitetura fiel por eventos, não
@@ -339,6 +339,15 @@ inteira, o vazamento da compra semanal e as tarifas que desapareciam.
   quebravam. Agora toda compra é registrada e descontada, e os preços da cadeia
   (atacado R$ 3, importação R$ 4 por refeição, contra R$ 9 de venda) deixam margem
   real para salários e aluguel.
+- **Despejo em ciclo**: a dívida de aluguel seguia o domicílio para sempre, então
+  ele era despejado todo mês (957 mil despejos e 1 milhão de mudanças em 20 anos).
+  Agora o credor recebe o que existe e absorve o resto como perda real; menores
+  sem adultos não são despejados (guarda municipal). O preço da refeição foi
+  recalibrado (R$ 9 → R$ 6): a comida consumia quase todo o salário e deixava o
+  aluguel impagável. Despejos em 20 anos: 136 mil → 83 mil.
+- **Cobrança dupla**: água/energia eram cobradas dentro do aluguel ("utilities")
+  e de novo pela tarifa da infraestrutura; o aluguel agora é cobrado antes das
+  tarifas e cada obrigação aparece uma vez.
 - **Dinheiro**: tarifas, compras semanais, falências, heranças e migrantes agora
   são transferências contabilizadas; nenhuma delas cria moeda por acidente.
 

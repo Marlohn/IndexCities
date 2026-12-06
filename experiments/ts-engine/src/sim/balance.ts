@@ -39,7 +39,7 @@ export const B = {
   EXERCISE_FUN: 4,
 
   // ---- prices ----------------------------------------------------------
-  PRICE_FOOD: 9,
+  PRICE_FOOD: 6,
   PRICE_LEISURE_HOUR: 5,
   FARE: 3,
   UTILITIES_DAY: 3,

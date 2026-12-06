@@ -198,6 +198,17 @@ export function monthlyHousing(w: World, now: number): void {
     }
 
     if (w.hArrears[h] > rent * 3) {
+      // Minors cannot be held responsible for rent: the city keeps them housed
+      // (guardianship) instead of evicting children to the street every month.
+      let minorsOnly = true;
+      for (let m = w.hHead[h]; m >= 0; m = w.sMemNext[m]) {
+        if ((now - w.sBirth[m]) / MIN_PER_YEAR >= 18) minorsOnly = false;
+      }
+      if (minorsOnly) {
+        w.treasury -= w.hArrears[h];
+        w.hArrears[h] = 0;
+        continue;
+      }
       // Evicted for real arrears: try the cheapest home available, else
       // become homeless. The creditor collects what exists and absorbs the
       // rest as a real loss (SPEC: proportional settlement, no magic debt
