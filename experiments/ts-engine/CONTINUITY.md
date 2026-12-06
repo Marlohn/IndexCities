@@ -60,12 +60,13 @@ veículos como entidades (combustível, estacionamento, quebras), travessias de
 pedestres, materiais de construção e a integração Godot. As comparações de
 escala provam o núcleo, não o jogo completo.
 
-O **oráculo de equivalência** com o núcleo C# oficial (recomendado pela
-auditoria independente como item nº 1) exige o SDK .NET, que não existe neste
-ambiente local. Ele só pode rodar no CI do repositório.
+O SDK .NET **existe nesta máquina** (10.0.402) — a suposição contrária herdada
+das PRs antigas foi corrigida em 2026-12-06. O headless oficial compila e roda
+(`OFFICIAL_ENGINE_BASELINE.md`), então o oráculo de equivalência deixou de ser
+bloqueado pelo ambiente; falta definir o protocolo de comparação.
 
 ## Próxima ação técnica concreta
 
-Malha viária que cresce com a população *durante* a execução (realloc + rebuild
-de rotas ao cruzar o limiar), seguida de nova rodada completa de benchmarks e
-auditoria independente.
+Definir cenários comparáveis entre TS e C# oficial e um protocolo de diferenças
+aceitáveis (invariantes, respostas causais, distribuição de estados), usando o
+censo do headless como referência; em paralelo, veículos físicos no TS.
