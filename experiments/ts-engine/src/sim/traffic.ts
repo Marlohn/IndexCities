@@ -145,8 +145,13 @@ export function rebuildRoutes(w: World): void {
   const dist = new Float64Array(n);
   const prevEdge = new Int32Array(n);
   const done = new Uint8Array(n);
-  const heapNode = new Int32Array(n * 4);
-  const heapKey = new Float64Array(n * 4);
+  // The lazy Dijkstra can push a node once per incoming edge, so the heap
+  // needs more than 4 entries per node on a dense lattice: with 4n it silently
+  // overflowed (typed-array writes past the end are dropped) and some nodes
+  // stayed unreachable on larger grids.
+  const heapCap = 4 * (n + w.edgeCount);
+  const heapNode = new Int32Array(heapCap);
+  const heapKey = new Float64Array(heapCap);
   const epoch = (w.routeEpoch = (w.routeEpoch + 1) | 0);
   const free = w.edgeFree;
   const cong = w.edgeCong;

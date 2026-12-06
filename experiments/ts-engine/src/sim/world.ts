@@ -289,6 +289,8 @@ export class World {
   yearCongestionDays = 0;
   minPopulationSeen = 0;
   maxPopulationSeen = 0;
+  /** How many times the road network was expanded during the run. */
+  roadsGrown = 0;
 
   // Food supply chain: a physical stock of meals, produced by industry
   // workers, consumed by meals and priced by scarcity. The money side is
@@ -582,14 +584,7 @@ export class World {
     this.edgeTime = new Float32Array(0);
     this.flow = new Float32Array(0);
     this.flowPrev = new Float32Array(0);
-
-    const pairs = nodes * nodes;
-    const stride = Math.max(4, cfg.grid * 4);
-    this.routeStride = stride;
-    this.routeEdges = new Int32Array(pairs * stride);
-    this.routeLen = new Uint8Array(pairs);
-    this.odTime = new Float32Array(pairs * 2);
-    this.odStamp = new Int32Array(pairs * 2);
+    this.allocRoutes();
 
     this.singlesM = new Array(AGE_MAX);
     this.singlesF = new Array(AGE_MAX);
@@ -1120,6 +1115,42 @@ export class World {
     else this.migrationCapital += amount;
   }
 
+  /**
+   * (Re)allocates the origin-destination route cache for the current grid.
+   * Called at construction and when the road network grows: the matrices are
+   * indexed by nodeCount, so they must match it exactly.
+   */
+  allocRoutes(): void {
+    const pairs = this.nodeCount * this.nodeCount;
+    const stride = Math.max(4, this.cfg.grid * 4);
+    this.routeStride = stride;
+    this.routeEdges = new Int32Array(pairs * stride);
+    this.routeLen = new Uint8Array(pairs);
+    this.odTime = new Float32Array(pairs * 2);
+    this.odStamp = new Int32Array(pairs * 2);
+  }
+
+  /**
+   * Rebuilds the street network on a larger grid when the city outgrows it.
+   *
+   * The grid was sized once at construction from the initial population, so an
+   * 80-year city that grows from 10k to 15k kept the 10x10 network and its
+   * commutes suffered. Growing is expensive but rare (at most a few times per
+   * run): every route is recomputed, which is exactly what a new road network
+   * means. Old districts stay valid because the node count only grows.
+   */
+  growRoads(): boolean {
+    const g = gridForPopulation(this.population);
+    if (g <= this.cfg.grid) return false;
+    this.cfg.grid = g;
+    this.nodeCount = g * g;
+    // The route cache is indexed by nodeCount: reallocate it before rebuilding.
+    this.allocRoutes();
+    initRoads(this);
+    this.roadsGrown++;
+    return true;
+  }
+
   runYears(years: number, onYear?: (w: World) => void): void {
     const end = Math.min(this.day + years * DAYS_PER_YEAR, 400 * 365);
     let nextYear = (Math.floor(this.day / DAYS_PER_YEAR) + 1) * DAYS_PER_YEAR;
@@ -1127,6 +1158,9 @@ export class World {
       this.stepDay();
       if (this.day >= nextYear) {
         this.closeYear();
+        // The city may have outgrown its roads: expand at the year boundary,
+        // where the route cache is rebuilt anyway.
+        this.growRoads();
         if (onYear) onYear(this);
         nextYear += DAYS_PER_YEAR;
       }

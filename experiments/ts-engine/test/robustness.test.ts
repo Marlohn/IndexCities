@@ -87,6 +87,27 @@ test('a student who cannot reach school does not progress', () => {
   assert.ok(eduClosed < eduOpen, `education progressed without reaching school: ${eduClosed} vs ${eduOpen}`);
 });
 
+test('the road network can grow during a run and stays connected', () => {
+  const w = new World(defaultConfig({ seed: 9, pop: 400, grid: 8, verbose: false }));
+  // Pretend the city grew: the counter is what the sizing law reads.
+  w.population = 30_000;
+  const before = w.nodeCount;
+  const grew = w.growRoads();
+  assert.equal(grew, true, 'the network did not grow for a much larger city');
+  assert.ok(w.nodeCount > before, 'the node count did not increase');
+  assert.equal(w.roadsGrown, 1);
+  // Old districts remain valid nodes and the new cache is fully connected.
+  const n = w.nodeCount;
+  for (let o = 0; o < Math.min(before, n); o += 3) {
+    for (let d = 0; d < n; d += 11) {
+      if (o === d) continue;
+      assert.ok(w.routeLen[o * n + d] > 0, `no route ${o}->${d} after growth`);
+    }
+  }
+  // No growth is possible when the city already fits.
+  assert.equal(w.growRoads(), false);
+});
+
 test('a farm without workers produces no food', () => {
   const w = new World(defaultConfig({ seed: 7, pop: 800, grid: 6, verbose: false }));
   closeSector(w, SECTOR.INDUSTRY);
