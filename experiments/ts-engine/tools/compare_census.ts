@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { World, defaultConfig } from '../src/sim/world.ts';
+import { DASH, fmt, ratio, pct, table, parseOffCensus, type OffCensus } from './census_lib.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const CLONE = process.env.INDEXCITIES_CLONE ?? join(tmpdir(), 'indexcities-push');
@@ -67,34 +68,6 @@ function run(cmd: string, args: string[], cwd: string): Run {
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.error) return { ok: false, out: r.stdout ?? '', err: r.error.message };
   return { ok: r.status === 0, out: r.stdout ?? '', err: r.stderr ?? '' };
-}
-
-// ------------------------------------------------------------------ formatting
-
-const DASH = '–';
-
-function fmt(n: number, d = 0): string {
-  if (!Number.isFinite(n)) return DASH;
-  return n.toLocaleString('pt-BR', { maximumFractionDigits: d, minimumFractionDigits: d });
-}
-
-/** Compact ratio: plain up to 3 digits, scientific beyond (difference is the point). */
-function ratio(r: number): string {
-  if (!Number.isFinite(r) || r <= 0) return DASH;
-  if (r >= 1000 || r < 0.01) return r.toExponential(1).replace('.', ',').replace('e+', 'e');
-  return fmt(r, 2);
-}
-
-function pct(x: number): string {
-  return Number.isFinite(x) ? `${fmt(100 * x, 1)}%` : DASH;
-}
-
-function table(header: string[], rows: string[][], widths: number[]): void {
-  const line = (cells: string[]): string =>
-    cells.map((c, i) => (i === 0 ? c.padEnd(widths[i]) : c.padStart(widths[i]))).join('  ');
-  console.log(line(header));
-  console.log(widths.map((w) => '-'.repeat(w)).join('  '));
-  for (const r of rows) console.log(line(r));
 }
 
 // ------------------------------------------------------------------ TS census
@@ -152,75 +125,6 @@ function parseTsCensus(text: string): TsCensus {
     }
   }
   return { days, msPerDay, msPerSimDay, sims, hash };
-}
-
-// --------------------------------------------------------------- official census
-
-/** One `Stats(...)` line of the official headless: pop=47 alive=47 ... satisfaction=71,094768 */
-type Stats = Record<string, number>;
-
-interface OffCensus {
-  fixture: string;
-  warmup: Stats | null;
-  days: Stats[];
-  perDay: number;
-  /** parados/andando/em veículo, as fractions of citizen-steps. */
-  states: { stopped: number; walking: number; inVehicle: number } | null;
-  invariantsOk: boolean;
-  saveSha: string;
-}
-
-/** pt-BR decimals use comma; every parsed value is normalized here. */
-function num(raw: string | undefined): number {
-  if (raw === undefined) return NaN;
-  return Number(raw.replace(',', '.'));
-}
-
-function parseStats(line: string): Stats {
-  const stats: Stats = {};
-  const from = line.indexOf('pop=');
-  if (from < 0) return stats;
-  for (const m of line.slice(from).matchAll(/([A-Za-z]+)=([^\s]+)/g)) {
-    stats[m[1]] = num(m[2]);
-  }
-  return stats;
-}
-
-function parseOffCensus(text: string): OffCensus {
-  const out: OffCensus = {
-    fixture: '',
-    warmup: null,
-    days: [],
-    perDay: NaN,
-    states: null,
-    invariantsOk: false,
-    saveSha: '',
-  };
-  for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith('FIXTURE ')) out.fixture = line.slice('FIXTURE '.length);
-    else if (line.startsWith('WARMUP ')) out.warmup = parseStats(line);
-    else if (line.startsWith('DAY ')) out.days.push(parseStats(line));
-    else if (line.includes('SIMs parados')) {
-      const m = line.match(
-        /parados[^:]*:\s*([\d.,]+)%\s+andando:\s*([\d.,]+)%\s+em veículo:\s*([\d.,]+)%/,
-      );
-      if (m) {
-        out.states = {
-          stopped: num(m[1]) / 100,
-          walking: num(m[2]) / 100,
-          inVehicle: num(m[3]) / 100,
-        };
-      }
-    } else if (line.startsWith('SUMMARY ')) {
-      const m = line.match(/perDay=([\d.,]+)s/);
-      if (m) out.perDay = num(m[1]);
-    } else if (line.trim() === 'INVARIANTS OK') out.invariantsOk = true;
-    else if (line.startsWith('SAVE ')) {
-      const m = line.match(/sha256=([0-9A-F]+)/);
-      if (m) out.saveSha = m[1];
-    }
-  }
-  return out;
 }
 
 // --------------------------------------------------------- dense TS state sample

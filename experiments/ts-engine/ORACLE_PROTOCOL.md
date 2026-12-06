@@ -188,3 +188,136 @@ TS com malha e população equivalentes, e escolher um estímulo que os dois lad
 já saibam aplicar (ex.: crescimento de moradias, `--growth` no oficial contra a
 construção reativa do TS) para comparar a *reação*, não só a distribuição em
 repouso.
+
+## 9. Reação ao crescimento (ciclo 2)
+
+Ferramenta: `tools/compare_reaction.ts` (usa `tools/census_lib.ts`, extraído de
+`compare_census.ts`). Saídas brutas em `tmp/official_reaction_base.txt` e
+`tmp/official_reaction_grown.txt`.
+
+### 9.1 O que `--growth` faz exatamente
+
+Lido de `src/IndexCities.Headless/Fixtures.cs` (Grid/AddHouses) e `Program.cs`:
+
+- Com `--growth=N>0`, a fixture `grid` entra em modo **staged**: cada casa é
+  apenas cotada e enfileirada (`_pendingHouses`), em vez de colocada na hora.
+- Depois da montagem: `while (AddHouses(sim, N) > 0) { sim.Advance(3600); hours++; }`
+  — N casas por hora simulada, **uma hora de simulação entre lotes**, até a fila
+  acabar. As casas entram com a obra concluída pelo caminho interno
+  `CompleteConstructionProject`.
+- Isso acontece **antes** do aquecimento e do censo: o estoque final de casas é o
+  mesmo de `--growth=0`; o que muda é que a cidade **viveu** o período de
+  enchimento das casas.
+- O modo staged também multiplica `FuelTank` por `H/256` (`H=408` → ×1,59).
+  **Controle:** `--growth=1000` coloca as 72 casas de uma vez, sem avançar o tempo
+  (`GROWTH 1000 casas/h por 0 h ... pop=0`), e reproduziu o comportamento da base
+  (veículos em viagem 0,1%, 3,25 s/dia). Logo a reação abaixo vem do enchimento
+  gradual em 7 h, não do código staged nem do tanque maior.
+
+### 9.2 Cenário comum escolhido
+
+| | TS | Oficial |
+|---|---|---|
+| Cidade | `--pop 200` → 250 Sims, 122 domicílios, 127 imóveis, 16 empresas | `grid rows=3 length=400` → 72 casas, 20 locais de trabalho, 110 vagas, 108 moradores |
+| Janela | 30 dias | 3 dias medidos + 2 de aquecimento |
+| Estímulo | +72 imóveis ao longo dos 7 primeiros dias (`buildHome`, ~11/dia) | `--growth=10` → 10 casas/h por 7 h |
+| Dose de controle | +300 imóveis em 30 dias | `--growth=1000` (0 h) |
+
+As duas cidades ficam na mesma ordem de grandeza (dezenas a centenas de moradias
+e trabalhadores). O estímulo é **nominalmente o mesmo** ("mais moradias"), mas o
+mecanismo de crescimento difere: no oficial, famílias externas ocupam as casas em
+horas; no TS, a migração é movida a vagas de emprego e é limitada a
+`0,2% da população/mês` (`demography.ts`), então moradia extra não cria
+moradores. É por isso que a comparação julga direção e ordem de grandeza, não
+igualdade.
+
+### 9.3 Saída real
+
+Comando: `node tools/compare_reaction.ts` (padrões: 3 dias oficiais, `--growth=10`,
+TS pop 200 por 30 dias, +72 imóveis em 7 dias).
+
+```
+=== Reação ao crescimento: censo TS × censo oficial (headless C#) ===
+
+Oficial : dotnet run -c Release -- census grid --rows=3 --length=400 --days=3 --seed=42
+Oficial : dotnet run -c Release -- census grid --rows=3 --length=400 --days=3 --seed=42 --growth=10
+
+== Estímulo ==
+TS      : +72 imóveis em 7 dias (buildHome, ~11/dia), mesma semente
+Oficial : --growth=10 → 10 casas/h por 7 h simuladas (pop=104 ao fim); fixture grid rows=3 length=400
+Cenário : TS pop pedido 200 (250 Sims) × oficial 3 dias (108,0 Sims vivos), grid
+
+== TS: 30 dias, base → estímulo ==
+métrica                               base        estímulo               Δ
+--------------------------  --------------  --------------  --------------
+população viva                         254             254              +0
+domicílios                             122             122              +0
+imóveis                                127             199             +72
+em movimento (% tempo)                2,2%            2,2%      -0,00 p.p.
+  em veículo                          1,6%            1,6%      -0,00 p.p.
+  andando                             0,6%            0,6%      +0,00 p.p.
+ms por dia                             1,2             1,1            0,86
+dinheiro (deriva)                    -0,59           -0,63               –
+
+== Oficial: 3 dias medidos, base → estímulo ==
+métrica                               base        estímulo               Δ
+--------------------------  --------------  --------------  --------------
+população viva (média)               108,0           107,7            -0,3
+veículos (fim)                          83              83              +0
+em movimento (% tempo)                0,9%            8,8%      +7,90 p.p.
+  em veículo                          0,0%            7,9%      +7,90 p.p.
+  andando                             0,9%            0,9%      +0,00 p.p.
+veículos em viagem (% do tempo)            0,1%           13,4%     +13,30 p.p.
+veículos retidos (% da viagem)           19,5%           99,8%     +80,30 p.p.
+ms por dia                           3.190          23.090            7,24
+invariantes                             OK              OK               –
+
+== Leitura cruzada: direção e ordem de grandeza da reação ==
+métrica                             TS (base → estímulo)           Oficial (base → estímulo)        reação
+--------------------  ----------------------------------  ----------------------------------  ------------
+em movimento (%)                2,20 → 2,20 (-0,00 p.p.)            0,90 → 8,80 (+7,90 p.p.)      divergem
+em veículo (%)                  1,59 → 1,59 (-0,00 p.p.)            0,00 → 7,90 (+7,90 p.p.)      divergem
+população (% da inicial)                1,60 → 1,60 (+0,00%)                0,00 → 0,00 (+0,00%)    sem reação
+custo (ms/dia)                          1,2 → 1,1 (0,86)               3.190 → 23.090 (7,24)   informativo
+
+critério: "concordam" = mesma direção e reações dentro de 10× uma da outra; "divergem" = direções opostas, uma reage e a outra não, ou mais de 10×; "sem reação" = ambas abaixo da tolerância; "informativo" = não julgado.
+
+== Invariantes ==
+TS      : deriva de dinheiro 0,63 R$ no estímulo (tolerância 1.037,92) → OK
+Oficial : INVARIANTS OK no estímulo? sim
+```
+
+Sensibilidade (mesma saída oficial salva, dose TS de 300 imóveis em 30 dias):
+`em movimento 2,20 → 2,21 (+0,01 p.p.)`, `população 254 → 253`; a conclusão do
+lado TS não muda com 2,4× a dose.
+
+### 9.4 O que divergiu
+
+- **Movimento:** o oficial reage (+7,9 p.p. em veículo; 13,4% dos veículos em
+  viagem contra 0,1%, e 99,8% do tempo de viagem retido em fila contra 19,5%),
+  o TS não (2,20% → 2,20%). Mesma população (108 × 107,7) e mesmos 83 veículos
+  no oficial: a diferença é de *estado de trânsito*, não de tamanho.
+- **Custo:** ×7,24 no oficial (3.190 → 23.090 ms/dia); no TS fica no ruído
+  (×0,86–1,14). É a mesma reação vista pelo relógio.
+- **Concordam:** população estável nos dois (o crescimento não muda o número de
+  residentes em 3 dias) e invariantes OK nos dois (dinheiro conservado; deriva TS
+  de 0,63 R$ contra tolerância de 1.037,92).
+- **Causa não provada:** a hipótese é dependência de caminho (as famílias que
+  ocupam as primeiras casas colocadas concentram origens e geram fila), mas uma
+  semente só não distingue isso de caos de tráfego. O que está medido: a mesma
+  cidade final, com a mesma população e os mesmos veículos, opera 7× mais devagar
+  se as casas surgiram em 7 h em vez de instantaneamente.
+
+### 9.5 O que ficou inconclusivo e próxima pergunta
+
+- **`--growth` não é um estímulo comum de fato**: o oficial converte moradia em
+  moradores em horas; o TS não converte moradia em moradores (migração limitada e
+  já no teto). A reação divergente mede os motores, não um erro de um deles.
+- **Robustez do lado oficial:** repetir `--growth=10` com 2–3 sementes e com
+  `--growth=1` (72 h) para ver se a congestão é sistemática e se cresce com a
+  duração do enchimento.
+- **Próximo estímulo candidato:** um choque com mecanismo equivalente nos dois —
+  tamanho da malha viária (oficial `rows`/`length` × TS `--grid`) ou combustível
+  (oficial `stuck --strand` × estoque de combustível do TS) — antes de qualquer
+  veredito de equivalência dinâmica.
+
