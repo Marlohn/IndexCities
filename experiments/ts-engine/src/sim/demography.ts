@@ -287,7 +287,7 @@ export function maybeLeaveHome(w: World, i: number, age: number, now: number): v
   w.hCash[h] -= share;
   w.hCash[nh] = share;
   moveSimToHousehold(w, i, nh, now);
-  w.hist.add(now, EV.LEFT_HOME, i, h, age);
+  w.hist.add(now, EV.LEFT_HOME, w.sId[i], h, age);
   const budget = Math.max(400, share * 0.1);
   const o = findHomeFor(w, nh, budget, 1);
   if (o >= 0) moveHouseholdTo(w, nh, o, now);
@@ -336,7 +336,7 @@ export function monthlyMigration(w: World, now: number): void {
       const age = (now - w.sBirth[i]) / MIN_PER_YEAR;
       if (age < 20 || age > 45 || w.sJob[i] >= 0) continue;
       if (w.sPartner[i] >= 0) continue;
-      w.hist.add(now, EV.MIGRATE_OUT, i, w.sDaysUnemployed[i], 0);
+      w.hist.add(now, EV.MIGRATE_OUT, w.sId[i], w.sDaysUnemployed[i], 0);
       w.yearMigrations++;
       const h = w.sHousehold[i];
       w.unlinkMember(i);
@@ -381,7 +381,7 @@ function immigrate(w: World, now: number): void {
   w.hCash[h] = savings;
   // They arrive with a couple of days of food, like any household.
   w.hPantry[h] = 3;
-  w.migrationCapital += savings;
+  w.receiveExternal(savings, 'migration');
   w.linkMember(i, h);
   w.scheduleSim(i, now + 1 + w.rng.int(60), SEV.DAY);
 

@@ -248,18 +248,16 @@ pico real concentrado: é uma consequência da arquitetura fiel por eventos, nã
 um erro. O próximo avanço de maior impacto é o transporte (capacidade viária,
 modais e entidades de veículo), não afrouxar o ciclo.
 
-No estado final da semente 7 há 5.235 domicílios, 196 empresas e 437.462 eventos
-no histórico, com preço da comida em R$ 1,00. O estoque das mercearias termina
-baixo (12 refeições), sinal de que a cadeia opera no limite no fim do século: a
-reposição acompanha o consumo, mas sem folga. A pirâmide etária se mantém estável
-e o equilíbrio demográfico fica próximo do piso: a cidade cresce até ~12,9 mil e
-recua para ~11,1 mil. As rotinas reais, a cadeia física de comida e o pico de
-trânsito verdadeiro tornaram a cidade mais seletiva (felicidade ~50). O próximo
-passo é calibrar capacidade viária e transporte, não simplificar o ciclo.
+No estado final da semente 7 há 6.876 domicílios, 336 empresas e 1.037.415 eventos
+no histórico, com preço da comida em R$ 1,00 e 53.349 refeições estocadas. A
+pirâmide etária se mantém estável e a cidade cresce até ~15,8 mil. As rotinas
+reais, a cadeia física de comida e o pico de trânsito verdadeiro tornaram a cidade
+mais seletiva (felicidade ~55). O próximo passo é calibrar capacidade viária e
+transporte, não simplificar o ciclo.
 
 ## 6. Verificação
 
-`npm test` executa 28 testes, todos aprovados em ~9 s:
+`npm test` executa 31 testes, todos aprovados em ~10 s:
 
 | Arquivo | O que garante |
 |---|---|
@@ -267,16 +265,19 @@ passo é calibrar capacidade viária e transporte, não simplificar o ciclo.
 | `test/invariants.test.ts` | população = slots vivos, domicílios = membros, ocupação = moradores, necessidades e dinheiro finitos, histórico cronológico; cidade de 10k por um ano com mínimo diário ≥ 10.000 |
 | `test/lifecycle.test.ts` | nascimentos, mortes, empregos, crescimento e crônica em uma cidade pequena; todo morador com 66+ anos recebe pensão |
 | `test/traffic.test.ts` | toda rota em cache conecta origem e destino; viagens carregam a rede; BPR desacelera a aresta e o fluxo diário é limpo; a malha cresce com a população e mantém o benchmark de 10k em 10×10 |
-| `test/money.test.ts` | 120 dias sem criação/destruição de moeda fora de exportações, importações, capital importado e poupança de migrantes; fluxos externos dentro de limites plausíveis |
+| `test/money.test.ts` | 120 dias numa cidade pequena e 2 anos numa cidade de 2 mil Sims sem variação do total de moeda (incluindo a Reserva Global); fluxos externos dentro de limites plausíveis |
 | `test/food.test.ts` | uma cidade pequena se alimenta por um ano com preço sadio e entregas por caminhão; escassez sobe o preço e abundância o derruba, com limite |
 | `test/robustness.test.ts` | rua fechada bloqueia viagem e carga; sem transporte nada chega às lojas; sem loja não há venda de comida; sem funcionários não há produção; aluno sem chegar à escola não progride |
 | `test/routine.test.ts` | o ciclo sai → viaja → chega → trabalha → recebe; nenhum salário antes da partida ou da chegada; produção só no fim do turno; rua fechada após o planejamento cancela a viagem e o salário; refeições compradas na loja e consumidas da despensa; cidade fechada não trabalha, produz nem abastece |
-| `test/infra.test.ts` | vento varia suavemente e dentro dos limites físicos; capacidade zero atende zero; mais capacidade eleva o atendimento; esgoto não tratado polui e encarece o tratamento; blecaute reduz produção e felicidade |
-| `test/position.test.ts` | a posição analítica de um Sim bate com o itinerário real: em casa à noite, na rua durante o deslocamento, no trabalho durante o turno |
+| `test/infra.test.ts` | vento varia suavemente e dentro dos limites físicos; capacidade zero atende zero; mais capacidade eleva o atendimento; esgoto não tratado polui e reduz a água potável; blecaute reduz produção e felicidade |
+| `test/tax.test.ts` | o imposto imobiliário é cobrado do proprietário pela alíquota configurada; alíquota zero não cobra nada |
 
 O teste de conservação monetária é o mais importante para a credibilidade do
 modelo: ele teria detectado o bug original em que cada setor recebia a demanda
-inteira, o vazamento da compra semanal e as tarifas que desapareciam.
+inteira, o vazamento da compra semanal e as tarifas que desapareciam. Ele roda
+120 dias numa cidade pequena **e dois anos numa cidade de 2 mil Sims** (a
+contraprova exigida pela auditoria, que antes encontrava deriva fora da janela
+curta), verificando que o total — incluindo a Reserva Global — não varia.
 
 ### O que a calibração corrigiu
 

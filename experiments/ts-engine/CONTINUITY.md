@@ -6,18 +6,21 @@ Atualizado a cada ciclo validado.
 ## Último estado validado
 
 - Branch: `experiment/ts-simulation-engine` (`experiments/ts-engine`).
-- Último commit validado: `34c301d` (tributação imobiliária).
-- Testes: 30/30 (`node --test "test/*.test.ts"`).
-- Benchmarks de 80 anos, 3 sementes, mesmo commit: pior caso 535 s,
-  mínimo diário de população 10.098, final entre 14,9 mil e 15,8 mil.
-  Tabela completa em `REPORT.md`.
+- Último commit validado: o commit desta rodada de auditoria (ver histórico da branch).
+- Testes: 31/31 (`node --test "test/*.test.ts"`).
+- Benchmarks de 80 anos, 3 sementes: ver `REPORT.md` §5 (revalidados a cada
+  mudança que altere a dinâmica; o último conjunto completo está lá).
+- Orquestração: `orchestration/orchestrate.ts` mantém ciclos retomáveis com trava
+  única e detecção de interrupção por heartbeat (demonstrado com interrupção
+  controlada e recuperação).
 
 ## Evidências reproduzíveis
 
 ```bash
-node --test "test/*.test.ts"                                  # 30 testes
+node --test "test/*.test.ts"                                  # 31 testes
 node src/run.ts run --pop 10000 --years 80 --seed 7           # benchmark
 node src/run.ts story --pop 2000 --years 5 --seed 7           # biografia real
+node orchestration/orchestrate.ts status                      # estado do ciclo
 ```
 
 Arquivos de resultado citados no relatório ficam em `tmp/` (não versionado):
@@ -39,6 +42,14 @@ Arquivos de resultado citados no relatório ficam em `tmp/` (não versionado):
 - **Despejo mensal com dívida perpétua**: ciclo infinito (957 mil despejos em
   20 anos). Corrigido com liquidação e perda absorvida pelo credor, guarda de
   menores e reserva do aluguel na compra de comida.
+- **Perdão da dívida de menores debitando o cofre**: destruía dinheiro (a
+  auditoria independente mediu −139.953 R$ de deriva em 2 mil Sims/5 anos). O
+  credor agora absorve a perda sem movimento de caixa, e o teste de conservação
+  roda também por dois anos em 2 mil Sims.
+- **Demanda de setor sem oferta**: a parte não distribuída sumia; agora é
+  contabilizada como importação paga à Reserva Global.
+- **Oferta monetária fixa**: os fluxos externos criavam/destruíam moeda. Agora
+  tudo passa pela Reserva Global e o total (agentes + reserva) é constante.
 
 ## Principal bloqueio
 
@@ -49,8 +60,12 @@ veículos como entidades (combustível, estacionamento, quebras), travessias de
 pedestres, materiais de construção e a integração Godot. As comparações de
 escala provam o núcleo, não o jogo completo.
 
+O **oráculo de equivalência** com o núcleo C# oficial (recomendado pela
+auditoria independente como item nº 1) exige o SDK .NET, que não existe neste
+ambiente local. Ele só pode rodar no CI do repositório.
+
 ## Próxima ação técnica concreta
 
-Veículos como entidades mínimas por viagem (identidade, combustível consumido
-de estoque real do posto, quebra quando falta) preservando a malha por eventos
-e a conservação de dinheiro; depois, auditoria independente dos resultados.
+Malha viária que cresce com a população *durante* a execução (realloc + rebuild
+de rotas ao cruzar o limiar), seguida de nova rodada completa de benchmarks e
+auditoria independente.

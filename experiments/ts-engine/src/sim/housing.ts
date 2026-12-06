@@ -152,8 +152,12 @@ export function monthlyHousing(w: World, now: number): void {
       continue;
     }
 
-    // Shared homes split the rent between their households.
-    const rent = w.oRent[home] / Math.max(1, w.oHouseholds[home]);
+    // Shared homes split the rent between their households. An owner-occupant
+    // owes no rent to itself (the audit found rent flowing from the owner to
+    // the treasury).
+    const owner = w.oOwner[home];
+    const ownsHome = owner === h;
+    const rent = ownsHome ? 0 : w.oRent[home] / Math.max(1, w.oHouseholds[home]);
     w.hRent[h] = rent;
     // Water and electricity are billed separately, by real consumption
     // (monthlyInfrastructure), so the rent charge is only the rent.
@@ -162,8 +166,7 @@ export function monthlyHousing(w: World, now: number): void {
     // and the rest becomes real arrears owed to the owner or the city.
     const paid = Math.min(Math.max(0, cash[h]), due);
     cash[h] -= paid;
-    const owner = w.oOwner[home];
-    if (owner >= 0 && owner !== h && w.hAlive[owner] === 1) w.hCash[owner] += paid;
+    if (owner >= 0 && !ownsHome && w.hAlive[owner] === 1) w.hCash[owner] += paid;
     else w.treasury += paid;
     w.hArrears[h] += due - paid;
     // Automatic recovery when there is money: arrears are paid before new
@@ -172,7 +175,7 @@ export function monthlyHousing(w: World, now: number): void {
       const recover = Math.min(w.hArrears[h], cash[h] * 0.2);
       cash[h] -= recover;
       w.hArrears[h] -= recover;
-      if (owner >= 0 && owner !== h && w.hAlive[owner] === 1) w.hCash[owner] += recover;
+      if (owner >= 0 && !ownsHome && w.hAlive[owner] === 1) w.hCash[owner] += recover;
       else w.treasury += recover;
     }
 
@@ -217,7 +220,8 @@ export function monthlyHousing(w: World, now: number): void {
         if ((now - w.sBirth[m]) / MIN_PER_YEAR >= 18) minorsOnly = false;
       }
       if (minorsOnly) {
-        w.treasury -= w.hArrears[h];
+        // The creditor absorbs the debt: arrears are forgiven, no cash moves.
+        // Subtracting them from the treasury destroyed money (audit finding).
         w.hArrears[h] = 0;
         continue;
       }
@@ -251,6 +255,8 @@ export function monthlyHousing(w: World, now: number): void {
         cash[h] -= w.oPrice[o];
         w.treasury += w.oPrice[o];
         w.oOwner[o] = h;
+        w.oOwnerNext[o] = w.hOwnedHead[h];
+        w.hOwnedHead[h] = o;
         moveHouseholdTo(w, h, o, now);
         w.homesSold++;
         continue;
@@ -323,7 +329,7 @@ export function monthlyHousing(w: World, now: number): void {
     const cost = 110_000;
     if (w.treasury < cost) break;
     w.treasury -= cost;
-    w.capitalImportsTotal += cost;
+    w.payExternal(cost, 'capital');
     // Informal housing appears when poor households cannot afford formal rent.
     // At least one shack per month while there are people on the street gives
     // the poorest a stock they can actually pay for.

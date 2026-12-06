@@ -239,7 +239,7 @@ export function stockFood(w: World, now: number, target: number): void {
     w.fCash[f] -= share;
     w.fPurchases[f] += share;
   }
-  w.importsTotal += cost;
+  w.payExternal(cost, 'import');
   w.shipUnits[w.shipCount] = need;
   w.shipArrive[w.shipCount] = now + Math.ceil(trip);
   w.shipCount++;
@@ -282,6 +282,7 @@ export function settleEconomy(w: World): void {
     exportWeight += workers * EXPORT_WEIGHT[s];
   }
 
+  let marketCleared = 0;
   for (let k = 0; k < n; k++) {
     const f = af[k];
     const workers = w.fWorkers[f];
@@ -299,6 +300,7 @@ export function settleEconomy(w: World): void {
     w.fRevenue[f] += amount;
     w.fCash[f] += amount;
     rev[s] += amount;
+    marketCleared += amount;
   }
 
   // The meal money goes to the shops that sold the meals, weighted like any
@@ -345,10 +347,10 @@ export function settleEconomy(w: World): void {
   }
 
   // Money conservation audit: household spending that no local firm received
-  // is an import (including demand in a sector with no active supply), and
-  // exports are external money entering the city.
-  w.importsTotal += marketSpend - localMarket + (foodSpend - foodCleared);
-  w.exportsTotal += exportPool;
+  // is an import - including the intentional import share, demand in a sector
+  // with no active supply, and food no shop sold. It is never left unaccounted.
+  w.payExternal(marketSpend - marketCleared + (foodSpend - foodCleared), 'import');
+  w.receiveExternal(exportPool, 'export');
 
   w.gdpToday = consumer + exportPool;
   w.gdpYear += w.gdpToday;
@@ -377,17 +379,11 @@ export function settleEconomy(w: World): void {
   }
 
   w.foodConsumedToday = 0;
-  // Price follows total accessible stock (shops + farms), smoothed: the raw
-  // stock swings with weekly shopping and would make the price oscillate.
+  // Price follows the stock that can actually be *sold* (the shops), not the
+  // farms' warehouse: a delivery bottleneck is a real shortage and must show
+  // in the price. Smoothed against weekly shopping swings.
   const foodCap = Math.max(100, w.population * B.FOOD_STOCK_DAYS);
-  let totalFood = 0;
-  if (shops.openShops > 0) {
-    totalFood = w.foodStock;
-    for (let k = 0; k < n; k++) {
-      const f = af[k];
-      if (w.fAlive[f] === 1 && w.fSector[f] === SECTOR.INDUSTRY) totalFood += w.fFood[f];
-    }
-  }
+  const totalFood = shops.openShops > 0 ? w.foodStock : 0;
   w.foodPrice = foodPriceFor(totalFood, foodCap, w.foodPrice);
 }
 
@@ -466,14 +462,14 @@ export function monthlyFirms(w: World, now: number): void {
       while (spare > 120_000 && w.fQuality[f] < 0.95 && steps < 4) {
         w.fQuality[f] = Math.min(0.95, w.fQuality[f] + 0.02);
         w.fCash[f] -= 120_000;
-        w.capitalImportsTotal += 120_000;
+        w.payExternal(120_000, 'capital');
         spare -= 120_000;
         steps++;
       }
       if (spare > B.INVEST_PER_JOB && w.fPositions[f] < 80) {
         w.fPositions[f] += 1;
         w.fCash[f] -= B.INVEST_PER_JOB;
-        w.capitalImportsTotal += B.INVEST_PER_JOB;
+        w.payExternal(B.INVEST_PER_JOB, 'capital');
       }
       // Any remaining excess is paid as an extraordinary dividend so that a
       // mature firm does not sit on decades of retained earnings.

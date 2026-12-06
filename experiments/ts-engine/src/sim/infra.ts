@@ -53,20 +53,20 @@ export function dailyInfrastructure(w: World, now: number): void {
   w.waterDemand = d.water;
   w.energyDemand = d.energy;
   w.sewageDemand = d.sewage;
-  w.waterSupply = w.waterCapacity;
+  // Pollution of the source (from untreated sewage) raises the treatment burden,
+  // which reduces the potable water actually producible from the same plants.
+  w.waterTreatmentCost = 1 + w.pollution * 0.35;
+  w.waterSupply = w.waterCapacity / w.waterTreatmentCost;
   w.energySupply = w.energyCapacity * w.windFactor;
   w.waterServed = d.water > 0 ? Math.min(1, w.waterSupply / d.water) : 1;
   w.energyServed = d.energy > 0 ? Math.min(1, w.energySupply / d.energy) : 1;
   w.sewageServed = d.sewage > 0 ? Math.min(1, w.sewageCapacity / d.sewage) : 1;
-  // What no treatment handles is dumped into the natural source and pollutes
-  // it: the untreated share feeds back into water treatment next month.
+  // What no treatment handles is dumped into the natural source, polluting it;
+  // the pollution then feeds back into the next day's treatment.
   w.pollution = w.pollution * 0.995 + (1 - w.sewageServed) * 0.08;
   if (w.pollution > 3) w.pollution = 3;
   // Effective service for production and for household needs.
   w.serviceFactor = Math.min(w.waterServed, w.energyServed);
-  // Untreated sewage also lowers the quality of the water source, raising the
-  // effective treatment cost (SPEC: three complementary responses, diagnosed).
-  w.waterTreatmentCost = 1 + w.pollution * 0.35;
 }
 
 /**
@@ -80,26 +80,26 @@ export function monthlyInfrastructure(w: World, now: number): void {
   // exactly like a firm buying equipment. It is never silently destroyed.
   const upkeep = w.waterCapacity * B.UPKEEP_WATER + w.energyCapacity * B.UPKEEP_ENERGY;
   w.treasury -= upkeep;
-  w.capitalImportsTotal += upkeep;
+  w.payExternal(upkeep, 'capital');
   w.infraUpkeepMonth = upkeep;
 
   // --- expansion: keep ~15% headroom, paid with real treasury money --------
   let built = 0;
   if (w.waterDemand > w.waterCapacity * 0.85 && w.treasury > B.COST_WATER_PLANT) {
     w.treasury -= B.COST_WATER_PLANT;
-    w.capitalImportsTotal += B.COST_WATER_PLANT;
+    w.payExternal(B.COST_WATER_PLANT, 'capital');
     w.waterCapacity += B.WATER_PLANT_CAP;
     built++;
   }
   if (w.energyDemand > w.energyCapacity * w.windFactor * 0.85 && w.treasury > B.COST_WIND_TURBINE) {
     w.treasury -= B.COST_WIND_TURBINE;
-    w.capitalImportsTotal += B.COST_WIND_TURBINE;
+    w.payExternal(B.COST_WIND_TURBINE, 'capital');
     w.energyCapacity += B.WIND_TURBINE_CAP;
     built++;
   }
   if (w.sewageDemand > w.sewageCapacity * 0.85 && w.treasury > B.COST_SEWAGE_PLANT) {
     w.treasury -= B.COST_SEWAGE_PLANT;
-    w.capitalImportsTotal += B.COST_SEWAGE_PLANT;
+    w.payExternal(B.COST_SEWAGE_PLANT, 'capital');
     w.sewageCapacity += B.SEWAGE_PLANT_CAP;
     built++;
   }

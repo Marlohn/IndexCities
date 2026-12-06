@@ -71,13 +71,13 @@ export function planDay(w: World, i: number, now: number): void {
     } else {
       w.sStudentUntil[i] = 0;
       w.sEducation[i] = Math.max(w.sEducation[i], B.HIGH_SCHOOL_EDU);
-      w.hist.add(now, EV.GRADUATE, i, 12, w.sEducation[i]);
+      w.hist.add(now, EV.GRADUATE, w.sId[i], 12, w.sEducation[i]);
       w.yearGrad++;
     }
   } else if (su === 22 && age >= 22) {
     w.sStudentUntil[i] = 0;
     w.sEducation[i] = B.UNIVERSITY_EDU;
-    w.hist.add(now, EV.GRADUATE, i, 16, w.sEducation[i]);
+    w.hist.add(now, EV.GRADUATE, w.sId[i], 16, w.sEducation[i]);
     w.yearGrad++;
   } else if (su > 0) {
     const cap = su === 22 ? B.UNIVERSITY_EDU : B.HIGH_SCHOOL_EDU;
@@ -157,6 +157,9 @@ export function planDay(w: World, i: number, now: number): void {
 
   let wake: number;
   let sleepStart: number;
+  // When the evening errand/home events happen (overridden by the school end).
+  let eveningHome = now + 11 * 60;
+  let eveningShop = now + 10 * 60;
   const personal = hash32(w.sId[i] * 7919 + 13) / 4294967296;
 
   if (working) {
@@ -196,14 +199,18 @@ export function planDay(w: World, i: number, now: number): void {
       const mode = pickMode(w, i, hh, age, est);
       commute = takeTrip(w, origin, dest, Math.max(300, schoolStart - est), mode);
       if (commute >= 0) {
-        takeTrip(w, dest, origin, schoolEnd, mode);
-        trips += 2;
-        w.sPos[i] = origin;
+        // Only the outbound leg runs now; the return happens at school end,
+        // through the evening chain (HOME takes it with the same mode).
+        trips += 1;
+        w.sPos[i] = dest;
+        w.sTripMode[i] = mode;
         w.sSchoolDays[i]++;
         w.sTripDest[i] = dest;
         w.sTripDepart[i] = Math.max(300, schoolStart - est);
         w.sTripArrive[i] = w.sTripDepart[i] + Math.ceil(commute);
         w.sTripBack[i] = schoolEnd;
+        eveningHome = schoolEnd;
+        eveningShop = schoolEnd - 60;
       }
       sleepStart = 21 * 60 + 30 + ((personal * 60) | 0);
     }
@@ -429,7 +436,7 @@ export function planDay(w: World, i: number, now: number): void {
   } else {
     const h = w.sHousehold[i];
     const pantryLow = h >= 0 && w.hPantry[h] < w.hMembers[h] * 2;
-    if (pantryLow && w.shopFirm >= 0) w.scheduleSim(i, now + 10 * 60, SEV.SHOP);
-    else w.scheduleSim(i, now + 11 * 60, SEV.HOME);
+    if (pantryLow && w.shopFirm >= 0) w.scheduleSim(i, eveningShop, SEV.SHOP);
+    else w.scheduleSim(i, eveningHome, SEV.HOME);
   }
 }

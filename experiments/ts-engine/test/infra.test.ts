@@ -48,12 +48,17 @@ test('capacity growth raises service, and demand comes from people and firms', (
   assert.equal(w.serviceFactor, 1);
 });
 
-test('untreated sewage pollutes the source and makes treatment more expensive', () => {
+test('untreated sewage pollutes the source and reduces potable water', () => {
   const w = new World(defaultConfig({ seed: 7, pop: 800, grid: 6, verbose: false }));
   w.sewageCapacity = 0;
   for (let d = 0; d < 60; d++) dailyInfrastructure(w, (d + 1) * 1440);
   assert.ok(w.pollution > 0.5, `no pollution accumulated: ${w.pollution}`);
   assert.ok(w.waterTreatmentCost > 1.1, 'pollution did not raise treatment cost');
+  // The consequence is real, not a cosmetic number: with exactly enough
+  // nominal capacity, the polluted source serves less than the demand.
+  w.waterCapacity = w.waterDemand * 1.05;
+  dailyInfrastructure(w, 61 * 1440);
+  assert.ok(w.waterServed < 1, `pollution did not reduce potable water: ${w.waterServed}`);
 });
 
 test('a blackout hurts firms and households instead of being cosmetic', () => {

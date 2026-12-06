@@ -117,6 +117,7 @@ export function depart(w: World, i: number, now: number): void {
   w.sTripDepart[i] = now;
   w.sTripArrive[i] = arriveAt;
   w.sTripBack[i] = w.sShiftEnd[i];
+  w.sTripMode[i] = mode;
   w.scheduleSim(i, arriveAt, SEV.ARRIVE);
 }
 
@@ -244,7 +245,10 @@ export function home(w: World, i: number, now: number): void {
   const origin = homeIdx >= 0 ? w.oDistrict[homeIdx] : w.sPos[i];
   const from = w.sPos[i] >= 0 ? w.sPos[i] : origin;
   if (from !== origin && w.travelMinutes(from, origin, now) >= 0) {
-    takeTrip(w, from, origin, now, MODE.WALK);
+    // The return leg uses the same mode as the outgoing one: a car commuter
+    // drives home, they do not walk. (The audit found the return always on
+    // foot, so the evening peak never existed.)
+    takeTrip(w, from, origin, now, w.sTripMode[i]);
   }
   w.sPos[i] = origin;
   w.sTripDest[i] = -1;

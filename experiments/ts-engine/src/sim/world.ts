@@ -120,6 +120,8 @@ export class World {
   sTripDepart: Int32Array;
   sTripArrive: Int32Array;
   sTripBack: Int32Array;
+  /** Mode used on the outbound leg, reused on the return. */
+  sTripMode: Int32Array;
   /** Today's shift window (minutes of the day) and minutes late on arrival. */
   sShiftStart: Int32Array;
   sShiftEnd: Int32Array;
@@ -184,6 +186,8 @@ export class World {
   hDebtMonths: Int32Array;
   hIncome: Float32Array;
   hMovedAt: Int32Array;
+  /** Head of the homes owned by this household (intrusive list). */
+  hOwnedHead: Int32Array;
   /** Meals stored at home, bought on real shopping trips. */
   hPantry: Float32Array;
   /** Unpaid water/energy bills: real debt to the city, never revenue. */
@@ -204,6 +208,8 @@ export class World {
   oPrice: Float32Array;
   /** Owning household, or -1 when the home is municipal. */
   oOwner: Int32Array;
+  /** Next home owned by the same household (intrusive list). */
+  oOwnerNext: Int32Array;
   oBuilt: Int32Array;
   oFreeNext: Int32Array;
   oHigh = 0;
@@ -315,6 +321,9 @@ export class World {
   capitalImportsTotal = 0;
   /** Savings brought by immigrants from outside the city. */
   migrationCapital = 0;
+  /** Money held outside the city (SPEC: Reserva Global). Every external flow
+   * moves money between it and the agents, so the total supply is fixed. */
+  globalReserve = 100_000_000;
 
   // ------------------------------------------------------------------- Stats
   yearBirths = 0;
@@ -444,6 +453,7 @@ export class World {
     this.sTripDepart = i32(-1);
     this.sTripArrive = i32(-1);
     this.sTripBack = i32(-1);
+    this.sTripMode = i32();
     this.sShiftStart = i32(-1);
     this.sShiftEnd = i32(-1);
     this.sLateMin = i32();
@@ -508,6 +518,7 @@ export class World {
     this.hDebtMonths = h32();
     this.hIncome = hf();
     this.hMovedAt = h32(-1);
+    this.hOwnedHead = h32(-1);
     this.hPantry = hf();
     this.hDebt = hf();
     this.hArrears = hf();
@@ -528,6 +539,7 @@ export class World {
     this.oDistrict = o32();
     this.oPrice = new Float32Array(O);
     this.oOwner = o32(-1);
+    this.oOwnerNext = o32(-1);
     this.oBuilt = o32();
     this.oFreeNext = o32(-1);
 
@@ -726,6 +738,7 @@ export class World {
     w.hDebtMonths[h] = 0;
     w.hIncome[h] = 0;
     w.hMovedAt[h] = -1;
+    w.hOwnedHead[h] = -1;
     w.hPantry[h] = 0;
     w.hEvVer[h]++;
     w.hEvMin[h] = 0;
@@ -743,6 +756,15 @@ export class World {
       this.treasury += this.hCash[h];
       this.hCash[h] = 0;
     }
+    // Homes owned by this household lose their owner before the slot is
+    // reused: otherwise the next household in the same slot inherits them.
+    for (let o = this.hOwnedHead[h]; o >= 0; ) {
+      const next = this.oOwnerNext[o];
+      this.oOwner[o] = -1;
+      this.oOwnerNext[o] = -1;
+      o = next;
+    }
+    this.hOwnedHead[h] = -1;
     this.hAlive[h] = 0;
     this.householdCount--;
     this.hEvVer[h]++;
@@ -1071,14 +1093,31 @@ export class World {
     if (w.population > w.maxPopulationSeen) w.maxPopulationSeen = w.population;
   }
 
-  /** Sum of every unit of money in the simulation. Used by audits and tests:
-   * a closed economy may only change this when exports/imports happen. */
+  /** Sum of every unit of money in the simulation, including the Global
+   * Reserve: the SPEC's money supply is fixed, so this total must not change. */
   totalMoney(): number {
-    let t = this.treasury;
+    let t = this.treasury + this.globalReserve;
     for (let h = 0; h < this.hHigh; h++) if (this.hAlive[h] === 1) t += this.hCash[h];
     for (let i = 0; i < this.simHigh; i++) if (this.alive[i] === 1) t += this.sCash[i];
     for (let f = 0; f < this.fHigh; f++) if (this.fAlive[f] === 1) t += this.fCash[f];
     return t;
+  }
+
+  /** Money paid to an unmodelled external counterparty: it moves to the
+   * Global Reserve, it is not destroyed (SPEC economia: oferta fixa). */
+  payExternal(amount: number, kind: 'import' | 'capital'): void {
+    if (!(amount > 0)) return;
+    this.globalReserve += amount;
+    if (kind === 'import') this.importsTotal += amount;
+    else this.capitalImportsTotal += amount;
+  }
+
+  /** Money received from outside: it comes out of the Global Reserve. */
+  receiveExternal(amount: number, kind: 'export' | 'migration'): void {
+    if (!(amount > 0)) return;
+    this.globalReserve -= amount;
+    if (kind === 'export') this.exportsTotal += amount;
+    else this.migrationCapital += amount;
   }
 
   runYears(years: number, onYear?: (w: World) => void): void {
