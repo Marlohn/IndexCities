@@ -99,6 +99,12 @@ export const B = {
   FOOD_IMPORT_PRICE: 4,
   /** Warehouse cap of one producer, in meals. */
   FOOD_FIRM_CAP: 20_000,
+  /** Fuel per car trip, price paid by the driver and import price. */
+  FUEL_PER_TRIP: 1,
+  FUEL_PRICE: 1.5,
+  FUEL_IMPORT_PRICE: 4,
+  /** Days of car trips the city keeps in fuel stock. */
+  FUEL_STOCK_DAYS: 12,
   DIVIDEND_THRESHOLD: 4_000_000,
   DIVIDEND_RATE: 0.3,
 

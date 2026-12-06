@@ -4,8 +4,8 @@ import { clamp } from '../core/math.ts';
 import { CAT, MIN_PER_DAY, MIN_PER_YEAR, SEV } from './constants.ts';
 import { checkDeath, tryBirth, tryMarriage, tryDivorce, maybeLeaveHome } from './demography.ts';
 import { ensurePension, searchJob } from './economy.ts';
-import { takeTrip, pickMode, MODE } from './traffic.ts';
-import { eatFromPantry } from './routine.ts';
+import { takeTrip, MODE } from './traffic.ts';
+import { eatFromPantry, chooseMode } from './routine.ts';
 import { EV } from '../core/hist.ts';
 import { hash32 } from '../core/rng.ts';
 
@@ -196,7 +196,7 @@ export function planDay(w: World, i: number, now: number): void {
       sleepStart = 20 * 60 + 30 + ((personal * 60) | 0);
     } else {
       wake = Math.max(300, schoolStart - est - 40);
-      const mode = pickMode(w, i, hh, age, est);
+      const mode = chooseMode(w, i, hh, age, est);
       commute = takeTrip(w, origin, dest, Math.max(300, schoolStart - est), mode);
       if (commute >= 0) {
         // Only the outbound leg runs now; the return happens at school end,
@@ -285,7 +285,7 @@ export function planDay(w: World, i: number, now: number): void {
   if (wantOut && (weekend || w.rng.float() < 0.5)) {
     const dest = (w.rng.float() * w.nodeCount) | 0;
     const depart = Math.max(360, wake + 6 * 60);
-    const mode = pickMode(w, i, hh, age, -1);
+    const mode = chooseMode(w, i, hh, age, -1);
     // A trip only happens if the streets connect the two places.
     if (w.travelMinutes(origin, dest, depart) >= 0) {
       takeTrip(w, origin, dest, depart, mode);
@@ -307,7 +307,7 @@ export function planDay(w: World, i: number, now: number): void {
   // Weekly shopping trip (also drives retail demand beyond food).
   if (dow === 5 && hCash > 60 && w.rng.float() < 0.6) {
     const dest = (w.rng.float() * w.nodeCount) | 0;
-    const mode = pickMode(w, i, hh, age, -1);
+    const mode = chooseMode(w, i, hh, age, -1);
     if (w.travelMinutes(origin, dest, 10 * 60) >= 0) {
       takeTrip(w, origin, dest, 10 * 60, mode);
       takeTrip(w, dest, origin, 11 * 60 + 30, mode);

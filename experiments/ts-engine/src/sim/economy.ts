@@ -251,6 +251,7 @@ export function settleEconomy(w: World): void {
   const rev = w.sectorRevenue;
   const n = w.aliveFirmCount;
   const af = w.aliveFirms;
+  const shops = foodShops(w);
   const foodSpend = w.foodSpendToday;
 
   let marketSpend = 0;
@@ -330,6 +331,42 @@ export function settleEconomy(w: World): void {
     }
   }
 
+  // Fuel: drivers paid the shops; the shops import what they sold. Imports are
+  // a real external payment (the money leaves the city through the reserve).
+  const fuelSpend = w.fuelSpendToday;
+  let fuelCleared = 0;
+  if (retailWeight > 0 && fuelSpend > 0) {
+    for (let k = 0; k < n; k++) {
+      const f = af[k];
+      if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
+      const workers = w.fWorkers[f];
+      if (workers <= 0) continue;
+      const wt = workers * w.fProductivity[f] * (0.7 + w.fQuality[f]);
+      const amount = (fuelSpend * wt) / retailWeight;
+      w.fRevenue[f] += amount;
+      w.fCash[f] += amount;
+      rev[0] += amount;
+      fuelCleared += amount;
+    }
+  }
+  const fuelTarget = Math.max(500, w.population * 2);
+  if (w.fuelStock < fuelTarget && w.retailOpen > 0) {
+    const need = fuelTarget - w.fuelStock;
+    const cost = need * B.FUEL_IMPORT_PRICE;
+    // The shops pay for the fuel they will sell (same share rule as food).
+    for (let k = 0; k < n; k++) {
+      const f = af[k];
+      if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
+      const share = (cost * w.fWorkers[f]) / Math.max(1, shops.retailWorkers);
+      w.fCash[f] -= share;
+      w.fPurchases[f] += share;
+    }
+    w.fuelStock += need;
+    w.payExternal(cost, 'import');
+  }
+  w.fuelSpendToday = 0;
+  w.fuelPrice = 1 + Math.min(1, Math.max(0, 1 - w.fuelStock / fuelTarget));
+
   // The city sells to the rest of the country, weighted by sector: industry
   // exports manufactures, services export little, retail mostly serves locals.
   const exportPool = (marketWorkers * B.EXPORT_PER_WORKER) / 365;
@@ -369,7 +406,6 @@ export function settleEconomy(w: World): void {
   // now, and new orders are placed when the shelf is low. Called again by the
   // shop event during the day, so the shelf does not run empty between daily
   // passes (528k purchase attempts once found zero stock).
-  const shops = foodShops(w);
   deliverFood(w, w.day * MIN_PER_DAY + 12 * 60);
   // Food is non-perishable in the initial model (SPEC: quantities change only
   // through production, delivery, purchase and consumption). A closed shop

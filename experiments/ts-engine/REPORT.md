@@ -97,6 +97,11 @@ Crianças caminham, idosos e famílias sem dinheiro pegam ônibus, trajetos curt
 feitos a pé ou de bicicleta. **Caminhões** de entrega também usam a malha: cada
 entrega de comida de uma indústria até uma mercearia é uma viagem física.
 
+O carro consome **combustível de estoque real**: sem combustível no estoque (ou sem
+dinheiro para pagá-lo), a viagem vira ônibus. O estoque é reposto por importação
+paga pelas lojas que vendem, e a receita dos motoristas vai para elas; quando a
+importação falha, a cidade perde os carros e o trânsito muda de verdade.
+
 ### Rotinas e horários reais
 
 Cada Sim trabalha em turno real por setor (indústria 7h, comércio/serviços 9h,

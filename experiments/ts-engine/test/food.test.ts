@@ -29,3 +29,14 @@ test('scarcity raises the food price and abundance lowers it', () => {
   for (let d = 0; d < 60; d++) p = foodPriceFor(0, cap, p);
   assert.ok(p <= 2.0 + 1e-9, `price escaped its bound: ${p}`);
 });
+
+test('without fuel no car trip happens: people take the bus', () => {
+  const w = new World(defaultConfig({ seed: 7, pop: 1_000, grid: 8, verbose: false }));
+  w.fuelStock = 0;
+  w.stepDay();
+  // During the day the tanks were empty, so every car trip fell back to bus.
+  assert.equal(w.modeTrips[0], 0, 'a car drove without fuel');
+  assert.ok(w.modeTrips[1] > 0, 'nobody took the bus as a fallback');
+  // The shops imported more fuel, so the next day can drive again.
+  assert.ok(w.fuelStock > 0, 'fuel was not replenished by imports');
+});

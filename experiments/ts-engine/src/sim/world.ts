@@ -363,6 +363,11 @@ export class World {
   mealsEatenToday = 0;
   /** The retail firm Sims visit to buy food; -1 when none is staffed. */
   shopFirm = -1;
+  /** Fuel held by the shops/posts: a car trip consumes one unit. */
+  fuelStock = 0;
+  fuelPrice = 1;
+  /** Money households spent on fuel today (retail revenue). */
+  fuelSpendToday = 0;
   /** Truck deliveries dispatched today (fleet budget, reset each day). */
   deliveriesToday = 0;
   /** Meals on trucks, not yet in any shop. */

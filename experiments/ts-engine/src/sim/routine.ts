@@ -30,6 +30,23 @@ export function mealPrice(w: World): number {
   return B.PRICE_FOOD * w.priceLevel * w.foodPrice;
 }
 
+/**
+ * Drives one car trip: the car only moves if the city has fuel in stock and
+ * the household can pay for it. Returns false when the trip must be taken by
+ * another mode. This is what makes fuel a real constraint instead of a number.
+ */
+export function useFuel(w: World, i: number): boolean {
+  if (w.fuelStock < B.FUEL_PER_TRIP) return false;
+  const h = w.sHousehold[i];
+  const cost = B.FUEL_PRICE * B.FUEL_PER_TRIP * w.priceLevel;
+  if (h >= 0 && w.hCash[h] < cost) return false;
+  w.fuelStock -= B.FUEL_PER_TRIP;
+  if (h >= 0) w.hCash[h] -= cost;
+  else w.sCash[i] -= cost;
+  w.fuelSpendToday += cost;
+  return true;
+}
+
 /** Meals a household can keep at home. */
 export function pantryCapacity(w: World, h: number): number {
   return Math.max(3, w.hMembers[h] * 6);
@@ -57,6 +74,24 @@ function payFares(w: World, i: number, trips: number): void {
   else w.sCash[i] -= fares;
   w.sectorSpend[1] += fares * 0.5;
   w.treasury += fares * 0.5;
+}
+
+/**
+ * Whether this Sim can drive right now: the city has fuel and the household
+ * can pay for it. Used when choosing the mode; the fuel is consumed only when
+ * the trip really happens (see depart).
+ */
+export function canDrive(w: World, i: number): boolean {
+  if (w.fuelStock < B.FUEL_PER_TRIP) return false;
+  const h = w.sHousehold[i];
+  return h < 0 || w.hCash[h] >= B.FUEL_PRICE * B.FUEL_PER_TRIP * w.priceLevel;
+}
+
+/** Mode choice with the fuel constraint: no fuel means bus instead of car. */
+export function chooseMode(w: World, i: number, hh: number, age: number, est: number): number {
+  const mode = pickMode(w, i, hh, age, est);
+  if (mode === MODE.CAR && !canDrive(w, i)) return MODE.BUS;
+  return mode;
 }
 
 /** Entry point called by the world's event loop for non-daily events. */
@@ -98,8 +133,11 @@ export function depart(w: World, i: number, now: number): void {
     return;
   }
   const age = (now - w.sBirth[i]) / MIN_PER_YEAR;
-  const mode = pickMode(w, i, w.sHousehold[i], age, est);
-  const trip = takeTrip(w, origin, dest, now, mode);
+  const mode = chooseMode(w, i, w.sHousehold[i], age, est);
+  // The fuel is consumed only now, when the trip is really taken; if it ran
+  // out since the day was planned, the Sim takes the bus.
+  const actualMode = mode === MODE.CAR && !useFuel(w, i) ? MODE.BUS : mode;
+  const trip = takeTrip(w, origin, dest, now, actualMode);
   if (trip < 0) {
     w.missedWorkToday++;
     w.sTripDest[i] = -1;
@@ -117,7 +155,7 @@ export function depart(w: World, i: number, now: number): void {
   w.sTripDepart[i] = now;
   w.sTripArrive[i] = arriveAt;
   w.sTripBack[i] = w.sShiftEnd[i];
-  w.sTripMode[i] = mode;
+  w.sTripMode[i] = actualMode;
   w.scheduleSim(i, arriveAt, SEV.ARRIVE);
 }
 
@@ -247,8 +285,10 @@ export function home(w: World, i: number, now: number): void {
   if (from !== origin && w.travelMinutes(from, origin, now) >= 0) {
     // The return leg uses the same mode as the outgoing one: a car commuter
     // drives home, they do not walk. (The audit found the return always on
-    // foot, so the evening peak never existed.)
-    takeTrip(w, from, origin, now, w.sTripMode[i]);
+    // foot, so the evening peak never existed.) It also consumes fuel.
+    let m = w.sTripMode[i];
+    if (m === MODE.CAR && !useFuel(w, i)) m = MODE.BUS;
+    takeTrip(w, from, origin, now, m);
   }
   w.sPos[i] = origin;
   // The itinerary is kept until the next daily event resets it: the census and

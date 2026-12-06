@@ -148,6 +148,8 @@ export function genesis(w: World): void {
   // Three days of meals in the warehouse: enough to start without a first-day
   // famine while production ramps up.
   w.foodStock = target * 3;
+  // Two weeks of car trips in the fuel tanks.
+  w.fuelStock = target * 12;
   w.rebuildLists();
 
   // ---------------------------------------------------------- initial jobs
