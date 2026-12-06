@@ -432,7 +432,10 @@ export function planDay(w: World, i: number, now: number): void {
   // evening errand (or directly the next daily event).
   w.sNextWake[i] = now + MIN_PER_DAY;
   if (working) {
-    w.scheduleSim(i, departMinute, SEV.DEPART);
+    // Absolute time: `departMinute` is a minute of the day, while the heap
+    // runs on absolute minutes. Scheduling it raw made the departure fire in
+    // the past (immediately), so the whole work chain ran out of order.
+    w.scheduleSim(i, day * MIN_PER_DAY + departMinute, SEV.DEPART);
   } else {
     const h = w.sHousehold[i];
     const pantryLow = h >= 0 && w.hPantry[h] < w.hMembers[h] * 2;

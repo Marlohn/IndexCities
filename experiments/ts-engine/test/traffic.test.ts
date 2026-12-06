@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World, defaultConfig, gridForPopulation } from '../src/sim/world.ts';
-import { takeTrip, settleTraffic } from '../src/sim/traffic.ts';
+import { takeTrip, settleTraffic, rebuildRoutes } from '../src/sim/traffic.ts';
 
 test('the road grid grows with the population but keeps the 10k benchmark fixed', () => {
   // 10k must stay on the original 10x10 lattice: every published benchmark
@@ -52,9 +52,42 @@ test('congestion feedback slows an edge down and clears the daily flow', () => {
   const e = 0;
   const free = w.edgeFree[e];
   const cap = w.edgeCap[e];
-  for (let k = 0; k < Math.round(cap * 2); k++) w.flow[e * 2] += 1;
+  // Slot layout: edge*4 + peak*2 + direction.
+  for (let k = 0; k < Math.round(cap * 2); k++) w.flow[e * 4] += 1;
   settleTraffic(w);
-  assert.ok(w.edgeTime[e * 2] > free, 'a heavily loaded edge did not become slower');
-  assert.equal(w.flow[e * 2], 0, 'flow was not cleared after settling');
+  assert.ok(w.edgeTime[e * 4] > free, 'a heavily loaded edge did not become slower');
+  assert.equal(w.flow[e * 4], 0, 'flow was not cleared after settling');
   assert.ok(Number.isFinite(w.congestionIndex) && w.congestionIndex >= 1);
+});
+
+test('a 1+1 street queues per direction: a jammed way does not slow the opposite one', () => {
+  const w = new World(defaultConfig({ seed: 9, pop: 400, years: 1, grid: 8, verbose: false }));
+  const e = 3;
+  const free = w.edgeFree[e];
+  const cap = w.edgeCap[e];
+  // Saturate only A->B in the morning peak; B->A stays empty.
+  for (let k = 0; k < Math.round(cap * 2); k++) w.flow[e * 4] += 1;
+  settleTraffic(w);
+  assert.ok(w.edgeTime[e * 4] > free * 1.5, 'the loaded direction did not queue');
+  assert.equal(w.edgeTime[e * 4 + 1], free, 'the empty direction inherited the other queue');
+});
+
+test('a closed street carries no load in either direction', () => {
+  const w = new World(defaultConfig({ seed: 9, pop: 400, years: 1, grid: 8, verbose: false }));
+  const e = 0;
+  const a = w.edgeA[e];
+  const b = w.edgeB[e];
+  // Isolate the street: every other edge closed, so the only path is this one.
+  w.edgeClosed.fill(1);
+  w.edgeClosed[e] = 0;
+  rebuildRoutes(w);
+  const t = takeTrip(w, a, b, 8 * 60, 0);
+  assert.ok(t > 0, 'the only open street should carry the trip');
+  const loaded = w.flow[e * 4] + w.flow[e * 4 + 1] + w.flow[e * 4 + 2] + w.flow[e * 4 + 3];
+  assert.ok(loaded > 0, 'the open street received no load');
+  // Close it: the trip must fail instead of using the street.
+  w.edgeClosed[e] = 1;
+  rebuildRoutes(w);
+  assert.equal(takeTrip(w, a, b, 8 * 60, 0), -1, 'a closed street must not carry a trip');
+  assert.equal(w.flow[e * 4] + w.flow[e * 4 + 1] + w.flow[e * 4 + 2] + w.flow[e * 4 + 3], loaded);
 });

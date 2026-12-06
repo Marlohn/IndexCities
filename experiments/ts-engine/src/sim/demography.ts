@@ -419,7 +419,8 @@ function immigrate(w: World, now: number, vacant: number[]): void {
 
   // House the migrant in one of the empty units the inflow was counted on;
   // fall back to the normal search when none of them is affordable.
-  const budget = Math.max(800, w.sCash[i] * 0.15);
+  // The budget comes from the savings they brought (sCash was already zeroed).
+  const budget = Math.max(800, savings * 0.15);
   let o = -1;
   while (o < 0 && vacant.length > 0) {
     const candidate = vacant.pop()!;

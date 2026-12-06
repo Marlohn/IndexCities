@@ -68,7 +68,8 @@ function main(): void {
     const tC0 = performance.now();
     for (let d = 0; d < days; d++) {
       w.stepDay();
-      const sample = 10 * 60;
+      // The day that just ran is w.day - 1 (stepDay advances the clock).
+      const sample = (w.day - 1) * MIN_PER_DAY + 10 * 60;
       let home = 0;
       let atWork = 0;
       let walking = 0;

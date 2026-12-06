@@ -80,13 +80,26 @@ veículos como entidades (combustível, estacionamento, quebras), travessias de
 pedestres, materiais de construção e a integração Godot. As comparações de
 escala provam o núcleo, não o jogo completo.
 
-O SDK .NET **existe nesta máquina** (10.0.402) — a suposição contrária herdada
-das PRs antigas foi corrigida em 2026-12-06. O headless oficial compila e roda
-(`OFFICIAL_ENGINE_BASELINE.md`), então o oráculo de equivalência deixou de ser
-bloqueado pelo ambiente; falta definir o protocolo de comparação.
+## Auditoria independente de 06/12/2026 (principais achados)
+
+- **Relógio misturado** entre tempo absoluto e minuto-do-dia no agendamento da
+  partida: a cadeia do trabalhador rodava no "passado". Corrigido (agenda em
+  tempo absoluto; itinerário também absoluto).
+- **Crescer a malha durante a execução** renumerava distritos e apagava ruas
+  fechadas, com ganho de deslocamento desprezível. Descartado: a malha é
+  dimensionada uma vez na construção.
+- **Volta teleportava** quando não havia rota. Corrigido: o Sim fica onde está.
+- **Orçamento do migrante** sempre 800 porque o caixa era zerado antes do cálculo.
+  Corrigido para usar a poupança trazida.
+- **Rateio de 75% do lucro aos trabalhadores** contradiz a SPEC (linha 338:
+  o lucro permanece no caixa da empresa). Removido; medição de 20 anos:
+  população 13.204, mínimo 10.100, felicidade 32,6 (a renda familiar caiu, a
+  calibração de salários é o próximo item).
+- **Abertos**: ids de empresas/imóveis/domicílios no histórico ainda são slots;
+  saldos privados negativos sem credor registrado; uma loja de referência
+  global em vez de estoque por loja; o oráculo tem tolerâncias frouxas.
 
 ## Próxima ação técnica concreta
 
-Definir cenários comparáveis entre TS e C# oficial e um protocolo de diferenças
-aceitáveis (invariantes, respostas causais, distribuição de estados), usando o
-censo do headless como referência; em paralelo, veículos físicos no TS.
+Calibrar salários e preços com a regra de lucro retido (sem dividendos),
+mantendo o piso de 10 mil e a conservação, e revalidar o benchmark de 80 anos.

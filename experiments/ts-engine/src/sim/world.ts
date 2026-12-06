@@ -279,7 +279,9 @@ export class World {
   edgeClosed: Uint8Array;
   edgeCap: Float32Array;
   edgeFree: Float32Array;
-  edgeTime: Float32Array; // [edge*2 + peak]
+  /** Per direction, per peak: [edge*4 + peak*2 + dir], dir 0 = A→B, 1 = B→A.
+   * A 1+1 street has one lane per direction, so each direction queues alone. */
+  edgeTime: Float32Array;
   edgeCong: Float32Array; // slowly-smoothed volume/capacity ratio, used for routing
   routeLen: Uint8Array;
   routeEdges: Int32Array;
@@ -288,7 +290,7 @@ export class World {
   odStamp: Int32Array;
   odEpoch = 1;
   routeEpoch = 0;
-  flow: Float32Array; // [edge*2 + peak]
+  flow: Float32Array; // same layout as edgeTime
   flowPrev: Float32Array;
   tripsToday = 0;
   totalCommuteMin = 0;
@@ -1009,10 +1011,10 @@ export class World {
   // ---------------------------------------------------------------- road time
 
   /**
-   * Where a Sim is at a given minute **of the day** (0..1439), derived
-   * analytically from today's itinerary - no per-second processing. At home,
-   * at work/school, or on the road: while travelling, the street node is found
-   * by walking the cached route up to the elapsed fraction of the trip.
+   * Where a Sim is at a given **absolute** minute, derived analytically from
+   * today's itinerary - no per-second processing. At home, at work/school, or
+   * on the road: while travelling, the street node is found by walking the
+   * cached route up to the elapsed fraction of the trip.
    */
   positionAt(i: number, minute: number): { status: 'home' | 'work' | 'commuting'; node: number } {
     const w = this;
@@ -1065,9 +1067,14 @@ export class World {
     let t = 0;
     const re = w.routeEdges;
     const et = w.edgeTime;
+    // Walk the route to know the direction of each edge: the two directions of
+    // a 1+1 street have separate lanes and separate travel times.
+    let node = origin;
     for (let k = 0; k < len; k++) {
       const e = re[base + k];
-      t += et[(e << 1) | peak];
+      const dir = w.edgeA[e] === node ? 0 : 1;
+      node = dir === 0 ? w.edgeB[e] : w.edgeA[e];
+      t += et[e * 4 + peak * 2 + dir];
     }
     w.odTime[slot] = t;
     w.odStamp[slot] = w.odEpoch;
@@ -1245,9 +1252,10 @@ export class World {
       this.stepDay();
       if (this.day >= nextYear) {
         this.closeYear();
-        // The city may have outgrown its roads: expand at the year boundary,
-        // where the route cache is rebuilt anyway.
-        this.growRoads();
+        // In-run road growth was tried and discarded: growing the lattice
+        // renumbers every district (node id = y*G+x) and rebuilds the edges,
+        // losing closed streets and spatial continuity, while the measured
+        // commute gain was negligible. The grid is sized once at construction.
         if (onYear) onYear(this);
         nextYear += DAYS_PER_YEAR;
       }

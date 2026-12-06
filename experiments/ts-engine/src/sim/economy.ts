@@ -480,10 +480,10 @@ export function monthlyFirms(w: World, now: number): void {
       const tax = profit * 0.35;
       w.fCash[f] -= tax;
       w.treasury += tax;
-      // Profit sharing: most of the after-tax profit is paid to the workforce.
-      // Without this, firm cash grows without bound and the money supply
-      // detaches from household demand.
-      distributeBonus(w, f, (profit - tax) * 0.75);
+      // SPEC economia: the profit stays in the firm's own cash to fund
+      // operation, absorb losses and expand. No dividends or withdrawals to
+      // workers or owners in the first model (the earlier profit-sharing
+      // contradicted this rule and was removed).
 
       // Profitable firms grow: a firm that is selling more than it pays in
       // wages opens vacancies, absorbing workers displaced from weaker firms.
@@ -511,10 +511,7 @@ export function monthlyFirms(w: World, now: number): void {
         w.fCash[f] -= B.INVEST_PER_JOB;
         w.payExternal(B.INVEST_PER_JOB, 'capital');
       }
-      // Any remaining excess is paid as an extraordinary dividend so that a
-      // mature firm does not sit on decades of retained earnings.
-      const excess = w.fCash[f] - reserve;
-      if (excess > 500_000) distributeBonus(w, f, excess * 0.4);
+      // Retained earnings stay in the firm (SPEC): no extraordinary dividend.
     } else {
       w.fLossMonths[f]++;
       // A prolonged infrastructure deficit interrupts operation (SPEC

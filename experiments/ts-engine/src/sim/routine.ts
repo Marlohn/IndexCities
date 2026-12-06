@@ -154,7 +154,8 @@ export function depart(w: World, i: number, now: number): void {
   w.sTripDest[i] = dest;
   w.sTripDepart[i] = now;
   w.sTripArrive[i] = arriveAt;
-  w.sTripBack[i] = w.sShiftEnd[i];
+  // Shift end is a minute of the day; the itinerary is in absolute minutes.
+  w.sTripBack[i] = Math.floor(now / MIN_PER_DAY) * MIN_PER_DAY + w.sShiftEnd[i];
   w.sTripMode[i] = actualMode;
   w.scheduleSim(i, arriveAt, SEV.ARRIVE);
 }
@@ -290,15 +291,20 @@ export function home(w: World, i: number, now: number): void {
   const homeIdx = w.sHome[i];
   const origin = homeIdx >= 0 ? w.oDistrict[homeIdx] : w.sPos[i];
   const from = w.sPos[i] >= 0 ? w.sPos[i] : origin;
-  if (from !== origin && w.travelMinutes(from, origin, now) >= 0) {
-    // The return leg uses the same mode as the outgoing one: a car commuter
-    // drives home, they do not walk. (The audit found the return always on
-    // foot, so the evening peak never existed.) It also consumes fuel.
-    let m = w.sTripMode[i];
-    if (m === MODE.CAR && !useFuel(w, i)) m = MODE.BUS;
-    takeTrip(w, from, origin, now, m);
+  if (from !== origin) {
+    if (w.travelMinutes(from, origin, now) >= 0) {
+      // The return leg uses the same mode as the outgoing one: a car commuter
+      // drives home, they do not walk. (The audit found the return always on
+      // foot, so the evening peak never existed.) It also consumes fuel.
+      let m = w.sTripMode[i];
+      if (m === MODE.CAR && !useFuel(w, i)) m = MODE.BUS;
+      takeTrip(w, from, origin, now, m);
+      w.sPos[i] = origin;
+    }
+    // No open route: the Sim stays where they are. Never teleport.
+  } else {
+    w.sPos[i] = origin;
   }
-  w.sPos[i] = origin;
   // The itinerary is kept until the next daily event resets it: the census and
   // diagnostics can still see where the person was during the day.
   w.sFood[i] = clamp(w.sFood[i] + eatFromPantry(w, i, B.MEAL_DINNER), 0, 100);

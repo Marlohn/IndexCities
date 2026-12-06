@@ -91,23 +91,25 @@ export function initRoads(w: World): void {
   w.edgeClosed = new Uint8Array(E);
   w.edgeCap = new Float32Array(E);
   w.edgeFree = new Float32Array(E);
-  w.edgeTime = new Float32Array(E * 2);
+  w.edgeTime = new Float32Array(E * 4);
   w.edgeCong = new Float32Array(E);
-  w.flow = new Float32Array(E * 2);
-  w.flowPrev = new Float32Array(E * 2);
+  w.flow = new Float32Array(E * 4);
+  w.flowPrev = new Float32Array(E * 4);
 
   for (let e = 0; e < E; e++) {
     const r = hash32(e * 2654435761 + 7) / 4294967296;
     const r2 = hash32(e * 40503 + 991) / 4294967296;
     // Free-flow time: 3.2..5.2 minutes per block.
     const free = 3.2 + r * 2.0;
-    // Capacity per 3-hour peak: 700..1,200 vehicles, i.e. a busy two-lane
-    // street during rush hour. Enough for a 10k city to show congestion at
-    // chokepoints without collapsing into gridlock.
+    // Capacity per direction per 3-hour peak: 700..1,200 vehicles. The V1
+    // street profile is 1+1 (one lane each way), so each direction has this
+    // capacity to itself - a jam toward work does not slow the way home.
     w.edgeFree[e] = free;
     w.edgeCap[e] = 700 + r2 * 500;
-    w.edgeTime[e * 2] = free;
-    w.edgeTime[e * 2 + 1] = free;
+    w.edgeTime[e * 4] = free;
+    w.edgeTime[e * 4 + 1] = free;
+    w.edgeTime[e * 4 + 2] = free;
+    w.edgeTime[e * 4 + 3] = free;
     w.edgeCong[e] = 0;
   }
 
@@ -285,9 +287,14 @@ export function takeTrip(
   const factor = MODE_FACTOR[mode] ?? 1;
   const motorised = mode === MODE.CAR || mode === MODE.BUS || mode === MODE.TRUCK;
   let t = 0;
+  // Each edge is loaded and timed for the direction actually travelled: on a
+  // 1+1 street the opposite direction has its own lane and its own queue.
+  let node = origin;
   for (let k = 0; k < len; k++) {
     const e = re[base + k];
-    const s = (e << 1) | peak;
+    const dir = w.edgeA[e] === node ? 0 : 1;
+    node = dir === 0 ? w.edgeB[e] : w.edgeA[e];
+    const s = e * 4 + peak * 2 + dir;
     t += motorised ? et[s] : w.edgeFree[e] * factor;
     if (load > 0) fl[s] += load;
   }
@@ -322,16 +329,19 @@ export function settleTraffic(w: World): void {
   for (let e = 0; e < E; e++) {
     let peakCong = 0;
     for (let p = 0; p < 2; p++) {
-      const s = (e << 1) | p;
-      const v = flow[s] / cap[e];
-      if (v > maxRatio) maxRatio = v;
-      if (v > peakCong) peakCong = v;
-      if (v > 0.35) busy++;
-      const target = free[e] * Math.min(1 + BPR_A * v * v * v * v, BPR_MAX);
-      time[s] = time[s] * (1 - SMOOTH) + target * SMOOTH;
-      weighted += (target / free[e]) * flow[s];
-      loaded += flow[s];
-      flow[s] = 0;
+      // Separate lanes: each direction gets its own volume-delay curve.
+      for (let d = 0; d < 2; d++) {
+        const s = e * 4 + p * 2 + d;
+        const v = flow[s] / cap[e];
+        if (v > maxRatio) maxRatio = v;
+        if (v > peakCong) peakCong = v;
+        if (v > 0.35) busy++;
+        const target = free[e] * Math.min(1 + BPR_A * v * v * v * v, BPR_MAX);
+        time[s] = time[s] * (1 - SMOOTH) + target * SMOOTH;
+        weighted += (target / free[e]) * flow[s];
+        loaded += flow[s];
+        flow[s] = 0;
+      }
     }
     // Routing uses a slow average of congestion, not the daily spike: drivers
     // change their habitual route over weeks, which keeps the feedback loop
