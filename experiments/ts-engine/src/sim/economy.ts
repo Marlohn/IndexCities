@@ -369,11 +369,12 @@ export function settleEconomy(w: World): void {
   // passes (528k purchase attempts once found zero stock).
   const shops = foodShops(w);
   deliverFood(w, w.day * MIN_PER_DAY + 12 * 60);
-  // Without an open shop the food cannot be *sold*, but the warehouse does not
-  // vanish: it spoils slowly instead of being wiped in the instant the last
-  // shop closes (which made a one-shop city alternate between feast and famine).
-  if (shops.openShops === 0) w.foodStock *= 0.9;
-  else stockFood(w, w.day * MIN_PER_DAY + 12 * 60, Math.max(200, w.population * B.FOOD_SHOP_DAYS));
+  // Food is non-perishable in the initial model (SPEC: quantities change only
+  // through production, delivery, purchase and consumption). A closed shop
+  // blocks *sales*, it does not destroy the stock.
+  if (shops.openShops > 0) {
+    stockFood(w, w.day * MIN_PER_DAY + 12 * 60, Math.max(200, w.population * B.FOOD_SHOP_DAYS));
+  }
 
   w.foodConsumedToday = 0;
   // Price follows total accessible stock (shops + farms), smoothed: the raw
@@ -546,6 +547,10 @@ export function monthlyPeople(w: World): void {
   const as = w.aliveSims;
   for (let k = 0; k < n; k++) {
     const i = as[k];
+    // A new month of attendance counters: last month's ratio already gated
+    // the education progress day by day.
+    w.sSchoolDays[i] = 0;
+    w.sSchoolMissed[i] = 0;
     if (w.sJob[i] >= 0) {
       w.sSkill[i] = Math.min(1, w.sSkill[i] + (1 - w.sSkill[i]) * 0.012);
     } else {

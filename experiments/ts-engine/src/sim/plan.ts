@@ -82,7 +82,11 @@ export function planDay(w: World, i: number, now: number): void {
   } else if (su > 0) {
     const cap = su === 22 ? B.UNIVERSITY_EDU : B.HIGH_SCHOOL_EDU;
     const target = Math.min(cap, Math.max(w.sEducation[i], age));
-    if (target > w.sEducation[i]) w.sEducation[i] = target;
+    // Attendance matters: a student who cannot reach school most of the month
+    // does not progress (SPEC: enrolment alone is not learning).
+    const total = w.sSchoolDays[i] + w.sSchoolMissed[i];
+    const attending = total === 0 || w.sSchoolDays[i] / total > 0.6;
+    if (target > w.sEducation[i] && attending) w.sEducation[i] = target;
   }
 
   if (age >= 65) ensurePension(w, i, now);
@@ -184,6 +188,7 @@ export function planDay(w: World, i: number, now: number): void {
     const est = w.travelMinutes(origin, dest, schoolStart - 10);
     if (est < 0) {
       school = false;
+      w.sSchoolMissed[i]++;
       wake = 7 * 60 + 30 + ((personal * 60) | 0);
       sleepStart = 20 * 60 + 30 + ((personal * 60) | 0);
     } else {
@@ -194,6 +199,7 @@ export function planDay(w: World, i: number, now: number): void {
         takeTrip(w, dest, origin, schoolEnd, mode);
         trips += 2;
         w.sPos[i] = origin;
+        w.sSchoolDays[i]++;
         w.sTripDest[i] = dest;
         w.sTripDepart[i] = Math.max(300, schoolStart - est);
         w.sTripArrive[i] = w.sTripDepart[i] + Math.ceil(commute);

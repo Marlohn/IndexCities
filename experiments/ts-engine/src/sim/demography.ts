@@ -103,9 +103,12 @@ export function tryBirth(w: World, i: number, age: number, now: number): void {
   if (h >= 0 && w.hHome[h] >= 0) {
     const occ = w.oOcc[w.hHome[h]];
     const cap = w.oCap[w.hHome[h]];
-    if (occ > cap) mult *= 0.5;
+    // Overcrowding lowers fertility, but mildly: a family that shares a small
+    // unit should still be able to have children. A harsher factor (0.5)
+    // turned crowding into a demographic collapse in the 80-year runs.
+    if (occ > cap) mult *= 0.8;
   }
-  const p = (base * mult * B.FERTILITY_SCALE) / 365;
+  const p = (base * mult * w.cfg.fertilityScale) / 365;
   if (w.rng.float() >= p) return;
   const father = w.sPartner[i];
   addNewborn(w, i, father, now);

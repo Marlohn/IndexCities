@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { World, defaultConfig } from '../src/sim/world.ts';
 import { takeTrip, rebuildRoutes } from '../src/sim/traffic.ts';
 import { SECTOR } from '../src/sim/constants.ts';
-
 /** Closes every street and rebuilds the route cache, like a city under works. */
 function closeAllStreets(w: World): void {
   w.edgeClosed.fill(1);
@@ -52,11 +51,40 @@ test('food cannot be sold without shops', () => {
   const w = new World(defaultConfig({ seed: 5, pop: 800, grid: 6, verbose: false }));
   closeSector(w, SECTOR.RETAIL);
   const stockBefore = w.foodStock;
-  // A day with no open shop: the stock may only spoil (it is a physical
-  // warehouse), never be sold.
   w.stepDay();
   assert.equal(w.retailOpen, 0, 'a closed shop still counted as open');
-  assert.ok(w.foodStock <= stockBefore * 0.95 + 1, 'food was sold without a shop');
+  // Food is non-perishable: without a shop the stock can only stay or grow
+  // (deliveries), never be sold or vanish.
+  assert.ok(w.foodStock >= stockBefore - 1, 'food disappeared without a shop');
+  assert.equal(w.mealsBoughtToday, 0, 'meals were bought without a shop');
+});
+
+test('a student who cannot reach school does not progress', () => {
+  const cfg = { seed: 11, pop: 1_000, grid: 8, verbose: false };
+  const open = new World(defaultConfig(cfg));
+  const closed = new World(defaultConfig(cfg));
+  // Same seed, same people: only the streets differ.
+  const students: number[] = [];
+  for (let i = 0; i < open.simHigh; i++) {
+    if (open.alive[i] !== 1) continue;
+    const age = -open.sBirth[i] / (365 * 1440);
+    if (age >= 6 && age < 18) students.push(i);
+  }
+  assert.ok(students.length > 20, 'no students to compare');
+  closed.edgeClosed.fill(1);
+  rebuildRoutes(closed);
+  for (let d = 0; d < 60; d++) {
+    open.stepDay();
+    closed.stepDay();
+  }
+  let eduOpen = 0;
+  let eduClosed = 0;
+  for (const i of students) {
+    if (open.alive[i] !== 1 || closed.alive[i] !== 1) continue;
+    eduOpen += open.sEducation[i];
+    eduClosed += closed.sEducation[i];
+  }
+  assert.ok(eduClosed < eduOpen, `education progressed without reaching school: ${eduClosed} vs ${eduOpen}`);
 });
 
 test('a farm without workers produces no food', () => {

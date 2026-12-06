@@ -1,13 +1,17 @@
 import { Rng } from '../core/rng.ts';
 import { EventHeap } from '../core/heap.ts';
 import { History } from '../core/hist.ts';
-import { DAYS_PER_YEAR, MIN_PER_DAY, MIN_PER_YEAR, SEV } from './constants.ts';
+import { DAYS_PER_YEAR, MIN_PER_DAY, MIN_PER_YEAR, SEV, SECTOR } from './constants.ts';
 import { genesis } from './genesis.ts';
 import { initRoads } from './traffic.ts';
 import { planDay } from './plan.ts';
 import { routineEvent } from './routine.ts';
 import { finishDay } from './daily.ts';
 import { clamp } from '../core/math.ts';
+import { B } from './balance.ts';
+
+/** Default fertility scale, mirrored from the balance table. */
+const B_FERTILITY = B.FERTILITY_SCALE;
 
 export interface Config {
   seed: number;
@@ -21,6 +25,8 @@ export interface Config {
   firmCapacity: number;
   startYear: number;
   taxRate: number;
+  /** Calibration knob for realised fertility (see B.FERTILITY_SCALE). */
+  fertilityScale: number;
   verbose: boolean;
 }
 
@@ -53,6 +59,7 @@ export function defaultConfig(partial: Partial<Config> = {}): Config {
     firmCapacity: 8_192,
     startYear: 2026,
     taxRate: 0.12,
+    fertilityScale: B_FERTILITY,
     verbose: false,
     ...partial,
   };
@@ -105,6 +112,10 @@ export class World {
   sLateMin: Int32Array;
   /** When the next daily event should fire, so the chain can end correctly. */
   sNextWake: Int32Array;
+  /** School days attended and missed this month: education only progresses
+   * with real attendance (SPEC: enrolment alone does not teach). */
+  sSchoolDays: Int32Array;
+  sSchoolMissed: Int32Array;
   sJob: Int32Array;
   sJobSince: Int32Array;
   sSalary: Float32Array;
@@ -163,6 +174,8 @@ export class World {
   hPantry: Float32Array;
   /** Unpaid water/energy bills: real debt to the city, never revenue. */
   hDebt: Float32Array;
+  /** Unpaid rent and utilities: real arrears to the home's owner or the city. */
+  hArrears: Float32Array;
   householdCount = 0;
 
   // ---------------------------------------------------------------- Homes (SoA)
@@ -175,6 +188,8 @@ export class World {
   oRent: Float32Array;
   oDistrict: Int32Array;
   oPrice: Float32Array;
+  /** Owning household, or -1 when the home is municipal. */
+  oOwner: Int32Array;
   oBuilt: Int32Array;
   oFreeNext: Int32Array;
   oHigh = 0;
@@ -300,6 +315,8 @@ export class World {
   yearMigrations = 0;
   yearGrad = 0;
   yearSpend = 0;
+  /** Homes bought by households from the municipal stock. */
+  homesSold = 0;
   dayBirths = 0;
   dayDeaths = 0;
   dayMarriages = 0;
@@ -415,6 +432,8 @@ export class World {
     this.sShiftEnd = i32(-1);
     this.sLateMin = i32();
     this.sNextWake = i32();
+    this.sSchoolDays = i32();
+    this.sSchoolMissed = i32();
     this.sJob = i32(-1);
     this.sJobSince = i32();
     this.sSalary = f32();
@@ -475,6 +494,7 @@ export class World {
     this.hMovedAt = h32(-1);
     this.hPantry = hf();
     this.hDebt = hf();
+    this.hArrears = hf();
 
     const O = cfg.homeCapacity;
     const o32 = (fill = 0): Int32Array => {
@@ -491,6 +511,7 @@ export class World {
     this.oRent = new Float32Array(O);
     this.oDistrict = o32();
     this.oPrice = new Float32Array(O);
+    this.oOwner = o32(-1);
     this.oBuilt = o32();
     this.oFreeNext = o32(-1);
 
@@ -732,6 +753,7 @@ export class World {
     w.oRent[o] = rent;
     w.oDistrict[o] = district;
     w.oPrice[o] = price;
+    w.oOwner[o] = -1;
     w.oBuilt[o] = w.day;
     w.homeCount++;
     return o;
@@ -777,8 +799,11 @@ export class World {
       this.treasury += this.fCash[f];
       this.fCash[f] = 0;
     }
-    // Perishable stock spoils when the firm closes: it must not reappear in
-    // the shops' warehouse as food without a seller.
+    // A closed firm's stock is liquidated to the shops instead of vanishing
+    // (SPEC: goods never appear or disappear without origin and destination).
+    if (this.fFood[f] > 0 && this.fSector[f] === SECTOR.INDUSTRY) {
+      this.foodStock += this.fFood[f];
+    }
     this.fFood[f] = 0;
     if (this.shopFirm === f) this.shopFirm = -1;
     this.fAlive[f] = 0;

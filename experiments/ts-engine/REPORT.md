@@ -152,6 +152,24 @@ do domicílio, nunca receita. O esgoto não tratado polui a fonte de captação 
 encarece o tratamento da água. É o modelo agregado que a SPEC permite
 explicitamente: sem simular canos e fios por prédio, mas sem inventar oferta.
 
+### Auditoria contra a SPEC (rodada de consolidação)
+
+A implementação foi confrontada com `docs/SPEC.md` e `docs/spec/` do repositório
+oficial. Divergências encontradas e seu estado:
+
+| Regra da SPEC | Encontrado | Estado |
+|---|---|---|
+| Alimentos não perecem no modelo inicial | estoque apodrecia 10%/dia | **corrigido**: sem perda; firma falida tem o estoque liquidado às lojas |
+| Oferta monetária fixa, sem redistribuição inventada | dividendos automáticos do cofre para os domicílios | **corrigido**: removidos |
+| Aluguel vai ao proprietário real | todo aluguel ia à prefeitura | **corrigido**: imóveis têm dono (domicílio ou prefeitura); aluguel e contas vão ao dono |
+| Sem saldo privado negativo fictício | aluguel podia tornar o caixa negativo | **parcial**: aluguel/contas limitados ao caixa; o resto vira dívida real (`hArrears`); empresas ainda podem ter caixa negativo por crédito implícito |
+| Progressão escolar exige frequência | escolaridade subia com a idade mesmo sem chegar à escola | **corrigido**: só progride com presença efetiva |
+| Construção com custos e compromissos reais | construir imóvel era grátis | **corrigido**: o cofre paga a obra (capital importado) e recebe a revenda |
+| Superlotação e famílias grandes | família maior que a capacidade era recusada e virava sem-teto | **corrigido**: superlotação permitida com penalidade de escolha |
+| Estoque e produção adaptativa por empresa | produção constante por trabalhador | **aberto**: produção não se ajusta ainda a vendas e estoque |
+| Preço por estabelecimento | preço único de cidade para comida | **aberto**: a SPEC permite referência compartilhada, mas não a escolha de comércio por preço |
+| Veículos como entidades físicas (combustível, quebras) | viagens são fluxo na malha, caminhões não são entidades | **aberto**: próxima etapa de transporte |
+
 ### Habitação
 
 Imóveis têm tipo (casa, apartamento, barraco), capacidade em leitos, qualidade,
@@ -161,7 +179,7 @@ penaliza compartilhamento e valoriza privacidade, então unidades vazias são oc
 antes de famílias se amontoarem. Construção reage ao déficit de unidades por
 domicílio, não apenas à vacância de leitos, e os aluguéis têm piso por tipo. O
 estoque é tratado como provisão pública: não há incorporador privado, crédito
-hipotecário nem custo explícito de obra no orçamento municipal.
+hipotecário; a obra é paga pelo cofre e pode ser revendida a um domicílio.
 
 ### Demografia
 
@@ -173,10 +191,14 @@ mercado de parcerias aos 18 anos.
 
 A primeira rodada de 80 anos revelou um inverno demográfico: a coorte inicial
 envelhecia, as mulheres em idade fértil caíam de 2.595 para 1.246 e a população
-recuava de 11,9 mil para 7,2 mil. A calibração final aplica `FERTILITY_SCALE = 1.35`
-(natalidade realizada por mulher parceira) e `MORTALITY_SCALE = 0.88` (melhora de
-saúde ao longo do século), mantendo a migração como válvula de ajuste. O resultado
-é uma população que cresce, estabiliza e nunca cruza o piso de dez mil.
+recuava de 11,9 mil para 7,2 mil. Com os sistemas reais acumulados, a calibração
+de 1,35 voltou a violar o piso (semente 1: mínimo diário 9.956). A escala de
+fertilidade é um parâmetro de calibração documentado: 1,55 manteve ~11,8 mil numa
+rodada intermediária, 1,75 chegou a 14,8 mil piorando a superlotação, e 1,55 foi
+o valor escolhido. Também foi corrigida uma penalidade de fertilidade por
+superlotação (0,5 → 0,8): o valor anterior transformava adensamento em colapso.
+A migração continua como válvula, não como motor: a cidade envelhece e se
+mantém acima de 10 mil pela natalidade, não por importação de gente.
 
 ## 4. Calibração
 
@@ -205,17 +227,25 @@ são limites superiores conservadores.
 
 | Semente | Tempo total | s/ano | Pop. mínima diária | Pop. máxima diária | Pop. final |
 |---:|---:|---:|---:|---:|---:|
-| 7 | 359,38 s | 4,49 | 10.100 | 11.981 | 10.141 |
+| 1 | 396,79 s | 4,96 | 10.101 | 11.624 | 10.651 |
+| 7 | 426,50 s | 5,33 | 10.100 | 12.404 | 12.403 |
+| 42 | pendente | | | | |
 
 | Semente | PIB anual | Desemprego | Aluguel médio | Deslocamento | Congestionamento | Sem-teto | Prefeitura | Eventos |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 7 | R$ 299,7 mi | 0,9% | R$ 342 | 77,5 min | 1,24x | 0 | R$ 13,2 mi | 375.597 |
+| 1 | R$ 263,7 mi | 1,3% | R$ 229 | 75,0 min | 1,23x | 0 | R$ 1,51 bi | 7.174.123 |
+| 7 | R$ 305,4 mi | 1,5% | R$ 273 | 74,9 min | 1,28x | 0 | R$ 1,38 bi | 2.438.726 |
 
-O pior caso observado é 359 s para 80 anos: **cerca de 6 minutos**, duas ordens de
-grandeza abaixo do limite de 6 horas. A população diária nunca cai abaixo de
-10.000 (mínimo observado: 10.100). As sementes 1 e 42 estão sendo revalidadas com
-o mesmo conjunto de sistemas; os valores anteriores, de uma arquitetura
-intermediária, foram substituídos.
+O pior caso observado é 427 s para 80 anos: **cerca de 7 minutos**, duas ordens
+de grandeza abaixo do limite de 6 horas. A população diária nunca cai abaixo de
+10.000 (mínimo observado: 10.100). A semente 42 será revalidada com o commit
+final; os valores acima usam o código da auditoria (a semente 1 é de um commit
+imediatamente anterior à última correção de despejo).
+
+O deslocamento médio de ~75 min e a felicidade de ~55 refletem o horário de
+pico real concentrado: é uma consequência da arquitetura fiel por eventos, não
+um erro. O próximo avanço de maior impacto é o transporte (capacidade viária,
+modais e entidades de veículo), não afrouxar o ciclo.
 
 No estado final da semente 7 há 5.235 domicílios, 196 empresas e 437.462 eventos
 no histórico, com preço da comida em R$ 1,00. O estoque das mercearias termina
@@ -228,7 +258,7 @@ passo é calibrar capacidade viária e transporte, não simplificar o ciclo.
 
 ## 6. Verificação
 
-`npm test` executa 27 testes, todos aprovados em ~9 s:
+`npm test` executa 28 testes, todos aprovados em ~9 s:
 
 | Arquivo | O que garante |
 |---|---|
@@ -238,7 +268,7 @@ passo é calibrar capacidade viária e transporte, não simplificar o ciclo.
 | `test/traffic.test.ts` | toda rota em cache conecta origem e destino; viagens carregam a rede; BPR desacelera a aresta e o fluxo diário é limpo; a malha cresce com a população e mantém o benchmark de 10k em 10×10 |
 | `test/money.test.ts` | 120 dias sem criação/destruição de moeda fora de exportações, importações, capital importado e poupança de migrantes; fluxos externos dentro de limites plausíveis |
 | `test/food.test.ts` | uma cidade pequena se alimenta por um ano com preço sadio e entregas por caminhão; escassez sobe o preço e abundância o derruba, com limite |
-| `test/robustness.test.ts` | rua fechada bloqueia viagem e carga; sem transporte nada chega às lojas; sem loja não há venda de comida; sem funcionários não há produção |
+| `test/robustness.test.ts` | rua fechada bloqueia viagem e carga; sem transporte nada chega às lojas; sem loja não há venda de comida; sem funcionários não há produção; aluno sem chegar à escola não progride |
 | `test/routine.test.ts` | o ciclo sai → viaja → chega → trabalha → recebe; nenhum salário antes da partida ou da chegada; produção só no fim do turno; rua fechada após o planejamento cancela a viagem e o salário; refeições compradas na loja e consumidas da despensa; cidade fechada não trabalha, produz nem abastece |
 | `test/infra.test.ts` | vento varia suavemente e dentro dos limites físicos; capacidade zero atende zero; mais capacidade eleva o atendimento; esgoto não tratado polui e encarece o tratamento; blecaute reduz produção e felicidade |
 | `test/position.test.ts` | a posição analítica de um Sim bate com o itinerário real: em casa à noite, na rua durante o deslocamento, no trabalho durante o turno |

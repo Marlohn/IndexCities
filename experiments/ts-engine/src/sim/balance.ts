@@ -120,10 +120,10 @@ export const B = {
   UNIVERSITY_EDU: 16,
   HIGH_SCHOOL_EDU: 12,
   // Realised fertility sits well below the biological schedule because only
-  // partnered women give birth. This scale calibrates the city to roughly
-  // replacement level over a century instead of the baby bust measured in the
-  // first 80-year runs (population fell from 11.8k to 7.4k).
-  FERTILITY_SCALE: 1.35,
+  // partnered women give birth. Calibrated with 80-year runs, measured on the
+  // daily population minimum: at 1.35 seed 1 fell to 9,956 (below the 10k
+  // floor); 1.55 held ~11.8k; 1.75 reached 14.8k and worsened overcrowding.
+  FERTILITY_SCALE: 1.55,
   // Mortality improvement: a city that gets richer, healthier and better
   // served lives longer. Applied to the Gompertz hazard.
   MORTALITY_SCALE: 0.88,

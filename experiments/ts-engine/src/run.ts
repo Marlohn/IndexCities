@@ -20,6 +20,7 @@ interface Args {
   quiet: boolean;
   json: boolean;
   id: number;
+  fertility: number;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -33,6 +34,7 @@ function parseArgs(argv: string[]): Args {
     quiet: false,
     json: false,
     id: -1,
+    fertility: 0,
   };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
@@ -41,6 +43,7 @@ function parseArgs(argv: string[]): Args {
     else if (a === '--years') args.years = Number(next());
     else if (a === '--seed') args.seed = Number(next());
     else if (a === '--grid') args.grid = Number(next());
+    else if (a === '--fertility') args.fertility = Number(next());
     else if (a === '--id') args.id = Number(next());
     else if (a === '--quiet') args.quiet = true;
     else if (a === '--json') args.json = true;
@@ -58,6 +61,7 @@ function main(): void {
     seed: args.seed,
     pop: args.pop,
     ...(args.grid > 0 ? { grid: args.grid } : {}),
+    ...(args.fertility > 0 ? { fertilityScale: args.fertility } : {}),
     verbose: !args.quiet,
   });
 

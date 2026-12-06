@@ -89,7 +89,10 @@ export function findHomeFor(w: World, h: number, budget: number, members: number
   for (let t = 0; t < tries; t++) {
     const o = list[(w.rng.float() * n) | 0];
     if (w.oAlive[o] === 0) continue;
-    if (w.oOcc[o] + members > w.oCap[o]) continue;
+    // Overcrowding is allowed as a last resort: a large family with no unit
+    // that fits would otherwise be homeless next to vacant homes. The penalty
+    // makes it chosen only when nothing better exists.
+    const overload = Math.max(0, w.oOcc[o] + members - w.oCap[o]);
     // What the household would actually pay after joining: rent is split
     // between the families sharing the unit. Affordability must be checked
     // against that share, not against the whole unit rent.
@@ -103,7 +106,8 @@ export function findHomeFor(w: World, h: number, budget: number, members: number
     // the stock stood empty.
     const privacy = after === 1 ? 0.9 : -0.7 * (after - 1);
     const fit = w.oCap[o] >= members ? 0.4 : 0;
-    const score = w.oQuality[o] * 2.2 - share / 600 + privacy + fit - w.oOcc[o] * 0.03;
+    const score =
+      w.oQuality[o] * 2.2 - share / 600 + privacy + fit - w.oOcc[o] * 0.03 - overload * 0.8;
     if (score > bestScore) {
       bestScore = score;
       best = o;
@@ -152,10 +156,24 @@ export function monthlyHousing(w: World, now: number): void {
     const rent = w.oRent[home] / Math.max(1, w.oHouseholds[home]);
     w.hRent[h] = rent;
     const utilities = B.UTILITIES_DAY * 30;
-    cash[h] -= rent + utilities;
-    // Rent and utilities are municipal income, not a leak: they come back as
-    // public services and transfers further down.
-    w.treasury += rent + utilities;
+    const due = rent + utilities;
+    // No fictitious negative balance (SPEC): the household pays what it has
+    // and the rest becomes real arrears owed to the owner or the city.
+    const paid = Math.min(Math.max(0, cash[h]), due);
+    cash[h] -= paid;
+    const owner = w.oOwner[home];
+    if (owner >= 0 && owner !== h && w.hAlive[owner] === 1) w.hCash[owner] += paid;
+    else w.treasury += paid;
+    w.hArrears[h] += due - paid;
+    // Automatic recovery when there is money: arrears are paid before new
+    // spending, to the same creditor.
+    if (w.hArrears[h] > 0 && cash[h] > 200) {
+      const recover = Math.min(w.hArrears[h], cash[h] * 0.2);
+      cash[h] -= recover;
+      w.hArrears[h] -= recover;
+      if (owner >= 0 && owner !== h && w.hAlive[owner] === 1) w.hCash[owner] += recover;
+      else w.treasury += recover;
+    }
 
     // Child benefit: keeps families with young children solvent and makes
     // fertility respond to policy, not only to biology.
@@ -171,15 +189,24 @@ export function monthlyHousing(w: World, now: number): void {
       w.treasury -= benefit;
     }
 
-    if (cash[h] < 0) {
-      // Means-tested housing aid for households that cannot pay rent.
-      const aid = Math.min(rent * 0.6, 700);
+    // Means-tested housing aid for households that cannot pay the month's due.
+    if (paid < due) {
+      const aid = Math.min((due - paid) * 0.6, 700);
       cash[h] += aid;
       w.treasury -= aid;
     }
 
-    if (cash[h] < -rent * 3) {
-      // Evicted: try the cheapest home available, else become homeless.
+    if (w.hArrears[h] > rent * 3) {
+      // Evicted for real arrears: try the cheapest home available, else
+      // become homeless. The creditor collects what exists and absorbs the
+      // rest as a real loss (SPEC: proportional settlement, no magic debt
+      // that follows the family forever and evicts it every month).
+      const settle = Math.min(Math.max(0, cash[h]), w.hArrears[h]);
+      cash[h] -= settle;
+      const creditor = w.hHome[h] >= 0 ? w.oOwner[w.hHome[h]] : -1;
+      if (creditor >= 0 && creditor !== h && w.hAlive[creditor] === 1) w.hCash[creditor] += settle;
+      else w.treasury += settle;
+      w.hArrears[h] = 0;
       const cheap = findHomeFor(w, h, Math.max(150, rent * 0.7), sz);
       if (cheap >= 0 && cheap !== home) {
         moveHouseholdTo(w, h, cheap, now);
@@ -189,6 +216,21 @@ export function monthlyHousing(w: World, now: number): void {
         w.hist.add(now, EV.EVICTED, w.sId[w.hHead[h]], h, rent);
       }
       continue;
+    }
+
+    // Homeownership: a household that can pay the full price buys a vacant
+    // municipal home (the city built it and receives the payment), becomes its
+    // owner and moves in. No mortgage: the SPEC has no private loans.
+    if (w.oOwner[home] < 0 && cash[h] > 20_000 && w.rng.float() < 0.05) {
+      const o = findHomeFor(w, h, Math.max(rent, 600), sz);
+      if (o >= 0 && w.oHouseholds[o] === 0 && w.oOwner[o] < 0 && cash[h] >= w.oPrice[o]) {
+        cash[h] -= w.oPrice[o];
+        w.treasury += w.oPrice[o];
+        w.oOwner[o] = h;
+        moveHouseholdTo(w, h, o, now);
+        w.homesSold++;
+        continue;
+      }
     }
 
     // Moving: crowding, a desire for privacy, or aspiration for a better home.
@@ -235,16 +277,29 @@ export function monthlyHousing(w: World, now: number): void {
   }
   const vacancyUnits = hn > 0 ? vacantUnits / hn : 1;
 
-  // Construction targets one unit per household plus a small vacancy buffer.
-  // Measuring only empty *units* missed the real shortage: when households
-  // double up, vacancy can look healthy while families still share a home.
+  // Construction targets one unit per household plus a small vacancy buffer,
+  // and also enough *beds* for the people: a family of five in a four-bed unit
+  // is overcrowded even when the city has one home per household (47% of
+  // households were overcrowded, halving their fertility).
   const targetUnits = Math.ceil(w.householdCount * 1.04);
-  const needed = targetUnits - hn;
-  let build = needed > 0 ? Math.min(20, Math.max(1, Math.ceil(needed / 12))) : 0;
+  let totalBeds = 0;
+  for (let k = 0; k < hn; k++) totalBeds += w.oCap[homes[k]];
+  const bedGap = Math.ceil(w.population * 1.15) - totalBeds;
+  const unitGap = targetUnits - hn;
+  let build = unitGap > 0 ? Math.min(20, Math.max(1, Math.ceil(unitGap / 12))) : 0;
+  if (bedGap > 0) build = Math.max(build, Math.min(20, Math.max(1, Math.ceil(bedGap / 30))));
   if (homeless > 5) build += 2;
   if (build === 0 && vacancyUnits < 0.02) build = 1;
   for (let b = 0; b < build && w.oHigh < w.cfg.homeCapacity; b++) {
     const district = (w.rng.float() * w.nodeCount) | 0;
+    // Construction is a real municipal commitment: materials and equipment
+    // are imported, so the treasury pays and the money leaves the local
+    // supply (counted as imported capital, like any other capital good).
+    // Without money, the city cannot build, however many households wait.
+    const cost = 110_000;
+    if (w.treasury < cost) break;
+    w.treasury -= cost;
+    w.capitalImportsTotal += cost;
     // Informal housing appears when poor households cannot afford formal rent.
     // At least one shack per month while there are people on the street gives
     // the poorest a stock they can actually pay for.
@@ -268,15 +323,6 @@ export function monthlyHousing(w: World, now: number): void {
     }
   }
 
-  // Budget surplus above a reserve is returned to citizens as a dividend,
-  // keeping the money supply bounded and demand alive.
-  if (w.treasury > B.DIVIDEND_THRESHOLD) {
-    const pool = (w.treasury - B.DIVIDEND_THRESHOLD) * B.DIVIDEND_RATE;
-    w.treasury -= pool;
-    const per = pool / Math.max(1, w.population);
-    for (let k = 0; k < n; k++) {
-      const h = list[k];
-      if (w.hAlive[h] === 1) w.hCash[h] += per * w.hMembers[h];
-    }
-  }
+  // Rent and utilities are paid to the owner of the home (or to the city if it
+  // is municipal), not conjured away: see the ownership rule in monthlyHousing.
 }
