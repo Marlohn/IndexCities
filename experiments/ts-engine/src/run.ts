@@ -4,6 +4,7 @@ import { EV, EV_NAMES } from './core/hist.ts';
 import { MIN_PER_DAY, MIN_PER_YEAR } from './sim/constants.ts';
 import { pickElder, formatBiography } from './sim/story.ts';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { saveHistory } from './core/histfile.ts';
 
 /**
  * CLI entry point.
@@ -225,6 +226,13 @@ function main(): void {
       ),
     );
     console.log(`sessao salva em ${process.argv[logIdx + 1]} (hash ${w.stateHash()})`);
+  }
+
+  // Durable chronicle: the history is otherwise only in memory.
+  const histIdx = process.argv.indexOf('--history');
+  if (histIdx >= 0 && process.argv[histIdx + 1]) {
+    const out = saveHistory(w.hist, process.argv[histIdx + 1]);
+    console.log(`historico salvo em ${process.argv[histIdx + 1]} (${out.records} eventos, ${out.bytes} bytes)`);
   }
 
   if (args.json) {
