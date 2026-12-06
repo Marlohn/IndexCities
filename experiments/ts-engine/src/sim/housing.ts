@@ -176,6 +176,19 @@ export function monthlyHousing(w: World, now: number): void {
       else w.treasury += recover;
     }
 
+    // Property tax (SPEC: six municipal controls by use and density), charged
+    // to the real owner of the property, monthly as one twelfth of the annual
+    // rate over the market value. Unpaid amounts are arrears like the rent.
+    if (w.oOwner[home] === h) {
+      const rate = w.oKind[home] === HOME.APARTMENT ? w.cfg.taxResHigh : w.cfg.taxResLow;
+      const tax = (w.oPrice[home] * rate) / 12;
+      const pay = Math.min(Math.max(0, cash[h]), tax);
+      cash[h] -= pay;
+      w.treasury += pay;
+      w.propertyTaxMonth += pay;
+      w.hArrears[h] += tax - pay;
+    }
+
     // Child benefit: keeps families with young children solvent and makes
     // fertility respond to policy, not only to biology.
     let kids = 0;
@@ -197,8 +210,7 @@ export function monthlyHousing(w: World, now: number): void {
       w.treasury -= aid;
     }
 
-    if (w.hArrears[h] > rent * 3) {
-      // Minors cannot be held responsible for rent: the city keeps them housed
+    if (w.hArrears[h] > rent * 3) {      // Minors cannot be held responsible for rent: the city keeps them housed
       // (guardianship) instead of evicting children to the street every month.
       let minorsOnly = true;
       for (let m = w.hHead[h]; m >= 0; m = w.sMemNext[m]) {

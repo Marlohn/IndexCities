@@ -31,6 +31,7 @@ export function finishDay(w: World, dayStart: number): void {
 function monthly(w: World, now: number): void {
   w.rebuildLists();
   rebuildVacancies(w);
+  w.propertyTaxMonth = 0;
   // Rent is charged before utility tariffs: a household's shelter obligation
   // has priority, and both unpaid amounts stay as real debts.
   monthlyHousing(w, now);

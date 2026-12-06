@@ -27,6 +27,14 @@ export interface Config {
   taxRate: number;
   /** Calibration knob for realised fertility (see B.FERTILITY_SCALE). */
   fertilityScale: number;
+  /** Annual property-tax rates, the six municipal controls of the SPEC:
+   * residential, commercial and industrial, each low/high density. */
+  taxResLow: number;
+  taxResHigh: number;
+  taxComLow: number;
+  taxComHigh: number;
+  taxIndLow: number;
+  taxIndHigh: number;
   verbose: boolean;
 }
 
@@ -60,6 +68,12 @@ export function defaultConfig(partial: Partial<Config> = {}): Config {
     startYear: 2026,
     taxRate: 0.12,
     fertilityScale: B_FERTILITY,
+    taxResLow: 0.004,
+    taxResHigh: 0.005,
+    taxComLow: 0.006,
+    taxComHigh: 0.008,
+    taxIndLow: 0.005,
+    taxIndHigh: 0.007,
     verbose: false,
     ...partial,
   };
@@ -368,6 +382,8 @@ export class World {
   infraBuiltMonth = 0;
   infraBilledMonth = 0;
   infraReceivedMonth = 0;
+  /** Property tax collected in the current month, for diagnostics. */
+  propertyTaxMonth = 0;
 
   /** Yearly aggregates, one row per simulated year. */
   yearly: YearStats[] = [];

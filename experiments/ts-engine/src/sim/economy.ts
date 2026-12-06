@@ -404,6 +404,17 @@ export function monthlyFirms(w: World, now: number): void {
     const rent = FIRM_RENT[w.fSector[f]];
     w.fCash[f] -= rent;
     w.treasury += rent;
+    // Property tax on the establishment (SPEC: commercial/industrial by
+    // density, paid by the firm that owns it). Public buildings are exempt.
+    if (w.fSector[f] !== SECTOR.PUBLIC) {
+      const industry = w.fSector[f] === SECTOR.INDUSTRY;
+      const rate = industry ? w.cfg.taxIndLow : w.cfg.taxComLow;
+      const value = 60_000 + w.fPositions[f] * 10_000;
+      const propertyTax = (value * rate) / 12;
+      w.fCash[f] -= propertyTax;
+      w.treasury += propertyTax;
+      w.propertyTaxMonth += propertyTax;
+    }
 
     // Capital depreciates. Without this, a firm that once upgraded quality
     // would keep it forever and would have no reason to keep investing.
