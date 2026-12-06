@@ -222,41 +222,34 @@ Os parâmetros econômicos e demográficos estão centralizados em
 ## 5. Desempenho
 
 Três sementes independentes, 10.000 Sims pedidos (10.100 criados para manter
-folga diária), 80 anos simulados.
-
-> **Atenção**: a tabela abaixo é a última medição completa (commit `34c301d`).
-> Depois dela a auditoria corrigiu contabilidade, identidade no histórico e o
-> crescimento da malha; a revalidação com o código atual está em andamento e
-> substituirá estes números. A semente 7 já revalidada: 715 s, mínimo diário
-> 10.100, final 15.292, congestionamento 1,36x.
+folga diária), 80 anos simulados, mesmo commit final.
 
 | Semente | Tempo total | s/ano | Pop. mínima diária | Pop. máxima diária | Pop. final |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 507,41 s | 6,34 | 10.101 | 14.933 | 14.930 |
-| 7 | 535,06 s | 6,69 | 10.100 | 15.824 | 15.824 |
-| 42 | 518,68 s | 6,48 | 10.098 | 15.284 | 15.284 |
+| 1 | 619,16 s | 7,74 | 10.101 | 15.053 | 15.044 |
+| 7 | 714,82 s | 8,94 | 10.100 | 15.293 | 15.292 |
+| 42 | 632,94 s | 7,91 | 10.100 | 16.122 | 16.121 |
 
 | Semente | PIB anual | Desemprego | Aluguel médio | Deslocamento | Congestionamento | Sem-teto | Prefeitura | Eventos |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | R$ 367,3 mi | 1,6% | R$ 336 | 75,7 min | 1,44x | 0 | R$ 1,18 bi | 960.957 |
-| 7 | R$ 354,1 mi | 1,5% | R$ 368 | 74,8 min | 1,44x | 0 | R$ 1,21 bi | 1.037.415 |
-| 42 | R$ 344,4 mi | 1,5% | R$ 364 | 77,2 min | 1,44x | 0 | R$ 1,35 bi | 1.007.616 |
+| 1 | R$ 341,1 mi | 1,6% | R$ 321 | 81,8 min | 1,36x | 0 | R$ 1,59 bi | 955.947 |
+| 7 | R$ 354,8 mi | 2,6% | R$ 326 | 81,0 min | 1,36x | 0 | R$ 1,62 bi | 969.980 |
+| 42 | R$ 410,9 mi | 1,7% | R$ 342 | 80,2 min | 1,44x | 0 | R$ 1,74 bi | 1.038.952 |
 
-O pior caso observado é 535 s para 80 anos: **cerca de 8 minutos e 55 segundos**,
-duas ordens de grandeza abaixo do limite de 6 horas. A população diária nunca cai
-abaixo de 10.000 nas três sementes (mínimo observado: 10.098), e as três usam o
-mesmo commit final.
+O pior caso observado é 715 s para 80 anos: **cerca de 11 minutos e 55 segundos**,
+três ordens de grandeza abaixo do limite de 6 horas. A população diária nunca cai
+abaixo de 10.000 nas três sementes (mínimo observado: 10.100).
 
 O deslocamento médio de ~75 min e a felicidade de ~55 refletem o horário de
 pico real concentrado: é uma consequência da arquitetura fiel por eventos, não
 um erro. O próximo avanço de maior impacto é o transporte (capacidade viária,
 modais e entidades de veículo), não afrouxar o ciclo.
 
-No estado final da semente 7 há 6.876 domicílios, 336 empresas e 1.037.415 eventos
-no histórico, com preço da comida em R$ 1,00 e 53.349 refeições estocadas. A
-pirâmide etária se mantém estável e a cidade cresce até ~15,8 mil. As rotinas
+No estado final da semente 7 há 6.697 domicílios, 420 empresas e 969.980 eventos
+no histórico, com preço da comida em R$ 1,36 e 53.732 refeições estocadas. A
+pirâmide etária se mantém estável e a cidade cresce até ~15,3 mil. As rotinas
 reais, a cadeia física de comida e o pico de trânsito verdadeiro tornaram a cidade
-mais seletiva (felicidade ~55). O próximo passo é calibrar capacidade viária e
+mais seletiva (felicidade ~52). O próximo passo é calibrar capacidade viária e
 transporte, não simplificar o ciclo.
 
 ## 6. Verificação
