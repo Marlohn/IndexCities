@@ -105,6 +105,8 @@ export const B = {
   FUEL_IMPORT_PRICE: 4,
   /** Days of car trips the city keeps in fuel stock. */
   FUEL_STOCK_DAYS: 12,
+  /** Days a ordered home takes to be built. */
+  BUILD_DAYS: 30,
   DIVIDEND_THRESHOLD: 4_000_000,
   DIVIDEND_RATE: 0.3,
 

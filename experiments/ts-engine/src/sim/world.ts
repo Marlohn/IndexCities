@@ -215,6 +215,13 @@ export class World {
   oHigh = 0;
   oFreeHead = -1;
   homeCount = 0;
+  /** Construction sites: a home ordered, paid and in progress. It only
+   * becomes a home when its days are over (SPEC: real works with time). */
+  siteCount = 0;
+  siteKind = new Uint8Array(512);
+  siteDistrict = new Int32Array(512);
+  siteDaysLeft = new Int32Array(512);
+  siteCost = new Float32Array(512);
 
   // ---------------------------------------------------------------- Firms (SoA)
   fAlive: Uint8Array;

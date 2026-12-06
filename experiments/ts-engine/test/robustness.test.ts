@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World, defaultConfig } from '../src/sim/world.ts';
 import { takeTrip, rebuildRoutes } from '../src/sim/traffic.ts';
-import { SECTOR } from '../src/sim/constants.ts';
+import { SECTOR, HOME } from '../src/sim/constants.ts';
 /** Closes every street and rebuilds the route cache, like a city under works. */
 function closeAllStreets(w: World): void {
   w.edgeClosed.fill(1);
@@ -106,6 +106,23 @@ test('the road network can grow during a run and stays connected', () => {
   }
   // No growth is possible when the city already fits.
   assert.equal(w.growRoads(), false);
+});
+
+test('a home appears only when its construction work completes', () => {
+  const w = new World(defaultConfig({ seed: 3, pop: 1_000, grid: 8, verbose: false }));
+  const before = w.homeCount;
+  // Order one work exactly as the housing market does when demand exists.
+  w.siteKind[0] = HOME.HOUSE;
+  w.siteDistrict[0] = 0;
+  w.siteDaysLeft[0] = 3;
+  w.siteCount = 1;
+  w.stepDay();
+  w.stepDay();
+  assert.equal(w.homeCount, before, 'a home appeared before its work completed');
+  assert.equal(w.siteCount, 1);
+  w.stepDay();
+  assert.equal(w.homeCount, before + 1, 'the completed work did not become a home');
+  assert.equal(w.siteCount, 0, 'the finished site was not removed');
 });
 
 test('a farm without workers produces no food', () => {

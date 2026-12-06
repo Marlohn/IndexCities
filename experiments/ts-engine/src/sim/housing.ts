@@ -125,8 +125,27 @@ export function moveHouseholdTo(w: World, h: number, o: number, now: number): vo
   w.dayMoves++;
 }
 
-/** Monthly rent, utilities, eviction, moving decisions and construction. */
-export function monthlyHousing(w: World, now: number): void {
+/**
+ * Advances every construction site by one day. A completed work becomes a
+ * home; until then the unit does not exist for the housing market.
+ */
+export function advanceConstruction(w: World): void {
+  for (let s = 0; s < w.siteCount; ) {
+    w.siteDaysLeft[s]--;
+    if (w.siteDaysLeft[s] > 0) {
+      s++;
+      continue;
+    }
+    buildHome(w, w.siteKind[s], w.siteDistrict[s]);
+    w.siteCount--;
+    w.siteKind[s] = w.siteKind[w.siteCount];
+    w.siteDistrict[s] = w.siteDistrict[w.siteCount];
+    w.siteDaysLeft[s] = w.siteDaysLeft[w.siteCount];
+    w.siteCost[s] = w.siteCost[w.siteCount];
+  }
+}
+
+/** Monthly rent, utilities, eviction, moving decisions and construction. */export function monthlyHousing(w: World, now: number): void {
   const n = w.aliveHouseholdCount;
   const list = w.aliveHouseholds;
   const members = w.hMembers;
@@ -320,7 +339,8 @@ export function monthlyHousing(w: World, now: number): void {
   if (bedGap > 0) build = Math.max(build, Math.min(20, Math.max(1, Math.ceil(bedGap / 30))));
   if (homeless > 5) build += 2;
   if (build === 0 && vacancyUnits < 0.02) build = 1;
-  for (let b = 0; b < build && w.oHigh < w.cfg.homeCapacity; b++) {
+  for (let b = 0; b < build && w.oHigh + w.siteCount < w.cfg.homeCapacity; b++) {
+    if (w.siteCount >= w.siteKind.length) break;
     const district = (w.rng.float() * w.nodeCount) | 0;
     // Construction is a real municipal commitment: materials and equipment
     // are imported, so the treasury pays and the money leaves the local
@@ -339,7 +359,13 @@ export function monthlyHousing(w: World, now: number): void {
         : w.rng.float() < 0.45
           ? HOME.APARTMENT
           : HOME.HOUSE;
-    buildHome(w, kind, district);
+    // The home does not exist yet: it is an ordered work that takes time. A
+    // household cannot move into it before completion.
+    const s = w.siteCount++;
+    w.siteKind[s] = kind;
+    w.siteDistrict[s] = district;
+    w.siteDaysLeft[s] = B.BUILD_DAYS;
+    w.siteCost[s] = cost;
   }
 
   // Rent drift with unit occupancy. Floors differ by kind: a shack can be

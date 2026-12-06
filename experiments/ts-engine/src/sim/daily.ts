@@ -2,7 +2,7 @@ import type { World } from './world.ts';
 import { MIN_PER_DAY } from './constants.ts';
 import { settleEconomy, monthlyFirms, monthlyPeople, rebuildVacancies } from './economy.ts';
 import { settleTraffic, rebuildRoutes } from './traffic.ts';
-import { monthlyHousing } from './housing.ts';
+import { monthlyHousing, advanceConstruction } from './housing.ts';
 import { monthlyMigration } from './demography.ts';
 import { dailyInfrastructure, monthlyInfrastructure } from './infra.ts';
 
@@ -18,6 +18,8 @@ import { dailyInfrastructure, monthlyInfrastructure } from './infra.ts';
 export function finishDay(w: World, dayStart: number): void {
   settleEconomy(w);
   settleTraffic(w);
+  // Ordered construction works progress one day at a time.
+  advanceConstruction(w);
 
   const now = dayStart + MIN_PER_DAY;
   // Water, energy and sewage are served (or not) every day: a deficit has
