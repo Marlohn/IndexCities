@@ -180,8 +180,9 @@ export function planDay(w: World, i: number, now: number): void {
     } else {
       wake = Math.max(300, shiftStart - est - 50);
       departMinute = Math.max(300, shiftStart - est);
-      w.sShiftStart[i] = shiftStart;
-      w.sShiftEnd[i] = workEnd;
+      // Absolute minutes: the event clock is absolute, never a minute of day.
+      w.sShiftStart[i] = day * MIN_PER_DAY + shiftStart;
+      w.sShiftEnd[i] = day * MIN_PER_DAY + workEnd;
       sleepStart = Math.min(23 * 60 + 30, workEnd + 3 * 60 + ((personal * 90) | 0));
     }
   } else if (school) {
@@ -206,9 +207,9 @@ export function planDay(w: World, i: number, now: number): void {
         w.sTripMode[i] = mode;
         w.sSchoolDays[i]++;
         w.sTripDest[i] = dest;
-        w.sTripDepart[i] = Math.max(300, schoolStart - est);
+        w.sTripDepart[i] = day * MIN_PER_DAY + Math.max(300, schoolStart - est);
         w.sTripArrive[i] = w.sTripDepart[i] + Math.ceil(commute);
-        w.sTripBack[i] = schoolEnd;
+        w.sTripBack[i] = day * MIN_PER_DAY + schoolEnd;
         eveningHome = schoolEnd;
         eveningShop = schoolEnd - 60;
       }

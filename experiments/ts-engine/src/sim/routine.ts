@@ -155,7 +155,7 @@ export function depart(w: World, i: number, now: number): void {
   w.sTripDepart[i] = now;
   w.sTripArrive[i] = arriveAt;
   // Shift end is a minute of the day; the itinerary is in absolute minutes.
-  w.sTripBack[i] = Math.floor(now / MIN_PER_DAY) * MIN_PER_DAY + w.sShiftEnd[i];
+  w.sTripBack[i] = w.sShiftEnd[i];
   w.sTripMode[i] = actualMode;
   w.scheduleSim(i, arriveAt, SEV.ARRIVE);
 }

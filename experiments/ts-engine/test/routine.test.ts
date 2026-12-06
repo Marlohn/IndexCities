@@ -111,6 +111,18 @@ test('farm production adapts to stock and sales', () => {
   assert.ok(w.fFood[f] > before, 'a farm with sales did not produce');
 });
 
+test('the shift clock is absolute: lateness measures the real delay', () => {
+  const w = readyWorld();
+  const i = findWorker(w);
+  planDay(w, i, w.sEvMin[i]);
+  const dayStart = Math.floor(w.sEvMin[i] / 1440) * 1440;
+  assert.ok(w.sShiftStart[i] >= dayStart, 'shift start is not in absolute time');
+  routineEvent(w, i, w.sEvMin[i], SEV.DEPART);
+  routineEvent(w, i, w.sEvMin[i], SEV.ARRIVE);
+  // With a mixed clock this was always the 120-minute cap.
+  assert.ok(w.sLateMin[i] >= 0 && w.sLateMin[i] < 120, `lateness hit the cap: ${w.sLateMin[i]}`);
+});
+
 test('meals are bought at a shop and eaten from the pantry', () => {
   const w = readyWorld();
   const i = findWorker(w);
