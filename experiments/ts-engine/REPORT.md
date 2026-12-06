@@ -222,9 +222,13 @@ Os parâmetros econômicos e demográficos estão centralizados em
 ## 5. Desempenho
 
 Três sementes independentes, 10.000 Sims pedidos (10.100 criados para manter
-folga diária), 80 anos simulados. Tempos medidos em wall clock no mesmo notebook;
-as sementes 1 e 42 rodaram em paralelo com o diagnóstico final, então seus tempos
-são limites superiores conservadores.
+folga diária), 80 anos simulados.
+
+> **Atenção**: a tabela abaixo é a última medição completa (commit `34c301d`).
+> Depois dela a auditoria corrigiu contabilidade, identidade no histórico e o
+> crescimento da malha; a revalidação com o código atual está em andamento e
+> substituirá estes números. A semente 7 já revalidada: 715 s, mínimo diário
+> 10.100, final 15.292, congestionamento 1,36x.
 
 | Semente | Tempo total | s/ano | Pop. mínima diária | Pop. máxima diária | Pop. final |
 |---:|---:|---:|---:|---:|---:|
