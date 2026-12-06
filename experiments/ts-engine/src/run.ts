@@ -3,6 +3,7 @@ import { firstName, lastName } from './sim/names.ts';
 import { EV, EV_NAMES } from './core/hist.ts';
 import { MIN_PER_DAY, MIN_PER_YEAR } from './sim/constants.ts';
 import { pickElder, formatBiography } from './sim/story.ts';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 /**
  * CLI entry point.
@@ -57,6 +58,37 @@ function fmt(n: number, d = 0): string {
 
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
+
+  // Replay: rebuild a session from its seed and its intervention log. The
+  // engine is deterministic, so this is an exact save/load of the session.
+  if (args.cmd === 'replay') {
+    const file = process.argv[3];
+    const session = JSON.parse(readFileSync(file, 'utf8')) as {
+      seed: number;
+      pop: number;
+      grid: number;
+      days: number;
+      interventions: Array<{ day: number; kind: string; a: number; b: number }>;
+    };
+    const w = new World(
+      defaultConfig({ seed: session.seed, pop: session.pop, grid: session.grid, verbose: false }),
+    );
+    let next = 0;
+    const list = session.interventions;
+    for (let d = 0; d < session.days; d++) {
+      while (next < list.length && list[next].day === d) {
+        w.applyIntervention(list[next].kind, list[next].a, list[next].b);
+        next++;
+      }
+      w.stepDay();
+    }
+    console.log(
+      `sessao retomada: dia ${w.day} | populacao ${w.population} | prefeitura ${fmt(w.treasury)} | ` +
+        `hash de estado ${w.stateHash()}`,
+    );
+    return;
+  }
+
   const cfg = defaultConfig({
     seed: args.seed,
     pop: args.pop,
@@ -64,6 +96,9 @@ function main(): void {
     ...(args.fertility > 0 ? { fertilityScale: args.fertility } : {}),
     verbose: !args.quiet,
   });
+  // The road network may grow during the run and mutate cfg.grid: the session
+  // descriptor must record where the city started, not where it ended.
+  const initialGrid = cfg.grid;
 
   const t0 = performance.now();
   const w = new World(cfg);
@@ -132,6 +167,27 @@ function main(): void {
       console.log('');
       console.log(formatBiography(w, targetId));
     }
+  }
+
+  // Session descriptor: the deterministic save. `replay` rebuilds it exactly.
+  const logIdx = process.argv.indexOf('--log');
+  if (logIdx >= 0 && process.argv[logIdx + 1]) {
+    writeFileSync(
+      process.argv[logIdx + 1],
+      JSON.stringify(
+        {
+          seed: cfg.seed,
+          pop: cfg.pop,
+          grid: initialGrid,
+          days: w.day,
+          stateHash: w.stateHash(),
+          interventions: w.interventions,
+        },
+        null,
+        2,
+      ),
+    );
+    console.log(`sessao salva em ${process.argv[logIdx + 1]} (hash ${w.stateHash()})`);
   }
 
   if (args.json) {

@@ -3,7 +3,7 @@ import { EventHeap } from '../core/heap.ts';
 import { History } from '../core/hist.ts';
 import { DAYS_PER_YEAR, MIN_PER_DAY, MIN_PER_YEAR, SEV, SECTOR } from './constants.ts';
 import { genesis } from './genesis.ts';
-import { initRoads } from './traffic.ts';
+import { initRoads, rebuildRoutes } from './traffic.ts';
 import { planDay } from './plan.ts';
 import { routineEvent } from './routine.ts';
 import { finishDay } from './daily.ts';
@@ -291,6 +291,9 @@ export class World {
   maxPopulationSeen = 0;
   /** How many times the road network was expanded during the run. */
   roadsGrown = 0;
+  /** Every player intervention, in order: replaying them on the same seed
+   * reproduces the session exactly (the deterministic save format). */
+  interventions: Array<{ day: number; kind: string; a: number; b: number }> = [];
 
   // Food supply chain: a physical stock of meals, produced by industry
   // workers, consumed by meals and priced by scarcity. The money side is
@@ -1149,6 +1152,74 @@ export class World {
     initRoads(this);
     this.roadsGrown++;
     return true;
+  }
+
+  /**
+   * Applies one player intervention and records it in the replay log.
+   *
+   * Interventions are applied at the start of a day, before that day runs, so
+   * the same log on the same seed reproduces the same session bit for bit.
+   * Returns false when the intervention is invalid (the city is unchanged).
+   */
+  applyIntervention(kind: string, a: number, b = 0): boolean {
+    const w = this;
+    switch (kind) {
+      case 'closeStreet':
+        if (a < 0 || a >= w.edgeCount || w.edgeClosed[a] === 1) return false;
+        w.edgeClosed[a] = 1;
+        rebuildRoutes(w);
+        break;
+      case 'openStreet':
+        if (a < 0 || a >= w.edgeCount || w.edgeClosed[a] === 0) return false;
+        w.edgeClosed[a] = 0;
+        rebuildRoutes(w);
+        break;
+      case 'taxResLow':
+        w.cfg.taxResLow = a / 10_000;
+        break;
+      case 'taxResHigh':
+        w.cfg.taxResHigh = a / 10_000;
+        break;
+      case 'taxComLow':
+        w.cfg.taxComLow = a / 10_000;
+        break;
+      case 'taxIndLow':
+        w.cfg.taxIndLow = a / 10_000;
+        break;
+      default:
+        return false;
+    }
+    w.interventions.push({ day: w.day, kind, a, b });
+    return true;
+  }
+
+  /**
+   * Fingerprint of the world state, used to prove that a replay is exact.
+   * Deterministic order, no allocation per agent.
+   */
+  stateHash(): number {
+    const w = this;
+    let hash = 2166136261;
+    const mix = (v: number): void => {
+      hash ^= v | 0;
+      hash = Math.imul(hash, 16777619);
+    };
+    mix(w.day);
+    mix(w.population);
+    mix(w.householdCount);
+    mix(w.firmCount);
+    mix(w.homeCount);
+    mix(w.hist.n);
+    mix(Math.round(w.treasury));
+    mix(Math.round(w.globalReserve));
+    mix(w.nextSimId);
+    let sums = [0, 0, 0, 0];
+    for (let h = 0; h < w.hHigh; h++) if (w.hAlive[h] === 1) sums[0] += Math.round(w.hCash[h]);
+    for (let f = 0; f < w.fHigh; f++) if (w.fAlive[f] === 1) sums[1] += Math.round(w.fCash[f]);
+    for (let i = 0; i < w.simHigh; i++) if (w.alive[i] === 1) sums[2] += Math.round(w.sCash[i]);
+    for (let o = 0; o < w.oHigh; o++) if (w.oAlive[o] === 1) sums[3] += w.oOcc[o];
+    for (const s of sums) mix(s);
+    return hash >>> 0;
   }
 
   runYears(years: number, onYear?: (w: World) => void): void {
