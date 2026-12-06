@@ -208,6 +208,7 @@ export function stockFood(w: World, now: number, target: number): void {
     if (trip < 0) continue;
     if (w.shipCount >= w.shipUnits.length) return;
     w.fFood[farm] -= units;
+    w.fSold[farm] += units;
     need -= units;
     w.deliveriesToday++;
     w.shipUnits[w.shipCount] = units;
@@ -451,6 +452,9 @@ export function monthlyFirms(w: World, now: number): void {
     // Capital depreciates. Without this, a firm that once upgraded quality
     // would keep it forever and would have no reason to keep investing.
     if (w.fQuality[f] > 0.15) w.fQuality[f] = Math.max(0.15, w.fQuality[f] - 0.0015);
+    // Recent sales fade: production targets follow the current demand, not
+    // the best month of the past.
+    w.fSold[f] *= 0.6;
 
     if (w.fSector[f] === 3) {
       // Public payroll is funded by the treasury; public firms never fail.

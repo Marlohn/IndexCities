@@ -183,9 +183,17 @@ export function shiftEnd(w: World, i: number, now: number): void {
     // only with the water and power the firm actually receives: a blackout
     // stops the machines, it does not just lower a number.
     if (w.fSector[f] === SECTOR.INDUSTRY) {
-      const made = B.FOOD_PER_WORKER_DAY * w.serviceFactor;
-      w.fFood[f] = Math.min(B.FOOD_FIRM_CAP, w.fFood[f] + made);
-      w.foodProducedToday += made;
+      // Adaptive production (SPEC): the farm produces according to real sales
+      // and available stock, keeping a simple operational reserve. A farm
+      // whose warehouse is full and whose goods do not sell stays idle - its
+      // workers are still paid, so overcapacity is a real cost, not free output.
+      const target = Math.max(100, w.fSold[f] * 2);
+      const room = target - w.fFood[f];
+      if (room > 0) {
+        const made = Math.min(B.FOOD_PER_WORKER_DAY, room) * w.serviceFactor;
+        w.fFood[f] = Math.min(B.FOOD_FIRM_CAP, w.fFood[f] + made);
+        w.foodProducedToday += made;
+      }
     }
     // The wage is paid after the work, never before the departure.
     const gross = (w.sSalary[i] / 250) * Math.max(0.75, 1 - late / 480);

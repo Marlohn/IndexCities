@@ -89,6 +89,28 @@ test('a farm worker produces food only after the shift, at the farm', () => {
   assert.ok(w.fFood[f] > 0, 'the food did not reach the firm warehouse');
 });
 
+test('farm production adapts to stock and sales', () => {
+  const w = readyWorld();
+  const i = findWorker(w, SECTOR.INDUSTRY);
+  assert.ok(i >= 0, 'no industry worker found');
+  const f = w.sJob[i];
+  w.serviceFactor = 1;
+  // Full warehouse, no sales: the farm is idle even with the worker present.
+  w.fFood[f] = 100_000;
+  w.fSold[f] = 0;
+  planDay(w, i, w.sEvMin[i]);
+  runUntil(w, i, SEV.SHIFT_END, 8);
+  w.foodProducedToday = 0;
+  routineEvent(w, i, w.sEvMin[i], SEV.SHIFT_END);
+  assert.equal(w.foodProducedToday, 0, 'a farm with no sales kept producing');
+  // Empty warehouse with real sales: production resumes.
+  w.fFood[f] = 0;
+  w.fSold[f] = 5_000;
+  const before = w.fFood[f];
+  routineEvent(w, i, w.sEvMin[i], SEV.SHIFT_END);
+  assert.ok(w.fFood[f] > before, 'a farm with sales did not produce');
+});
+
 test('meals are bought at a shop and eaten from the pantry', () => {
   const w = readyWorld();
   const i = findWorker(w);

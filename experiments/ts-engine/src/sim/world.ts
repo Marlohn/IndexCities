@@ -233,6 +233,8 @@ export class World {
   fCash: Float32Array;
   /** Food warehouse of a firm (industry produces, retail sells). */
   fFood: Float32Array;
+  /** Recent sales (deliveries out), decayed monthly: drives adaptive production. */
+  fSold: Float32Array;
   /** Purchases paid this month (wholesale, imports): real outflow that must
    * count against profit, not only against cash. */
   fPurchases: Float32Array;
@@ -570,6 +572,7 @@ export class World {
     this.fWage = f32a();
     this.fCash = f32a();
     this.fFood = f32a();
+    this.fSold = f32a();
     this.fPurchases = f32a();
     this.fRevenue = f32a();
     this.fCost = f32a();
@@ -825,6 +828,7 @@ export class World {
     w.fWage[f] = 0;
     w.fCash[f] = capital;
     w.fFood[f] = 0;
+    w.fSold[f] = 0;
     w.fPurchases[f] = 0;
     w.fRevenue[f] = 0;
     w.fCost[f] = 0;
