@@ -32,10 +32,13 @@ dotnet run -c Release --no-build -- census cycle --days=7 --seed=42
 
 ## Contraste com o experimento TypeScript
 
-- TS: ~6 ms por dia com 10 mil Sims (≈ 0,6 µs por Sim-dia).
+- TS: ~6–20 ms por dia com 10 mil Sims (≈ 0,6–2 µs por Sim-dia).
 - C# oficial: ~24 s por dia com 48 Sims (≈ 0,5 s por Sim-dia).
-- Diferença de ~3 ordens de grandeza por Sim-dia, coerente com o nível de
+- Diferença de ~5 ordens de grandeza por Sim-dia, coerente com o nível de
   detalhe físico do oficial (veículos, filas, travessias, obras).
+- O censo do TS (`node src/run.ts census --pop 10000 --years 1 --seed 42`)
+  expõe as mesmas categorias (casa/trabalho/andando/veículo, refeições,
+  salários, saúde, satisfação) para comparação lado a lado.
 
 ## O que isso significa para o oráculo de equivalência
 

@@ -993,10 +993,10 @@ export class World {
   // ---------------------------------------------------------------- road time
 
   /**
-   * Where a Sim is at a given minute, derived analytically from today's
-   * itinerary - no per-second processing. At home, at work/school, or on the
-   * road: while travelling, the street node is found by walking the cached
-   * route up to the elapsed fraction of the trip.
+   * Where a Sim is at a given minute **of the day** (0..1439), derived
+   * analytically from today's itinerary - no per-second processing. At home,
+   * at work/school, or on the road: while travelling, the street node is found
+   * by walking the cached route up to the elapsed fraction of the trip.
    */
   positionAt(i: number, minute: number): { status: 'home' | 'work' | 'commuting'; node: number } {
     const w = this;

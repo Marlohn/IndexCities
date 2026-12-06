@@ -59,10 +59,47 @@ function fmt(n: number, d = 0): string {
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
 
+  if (args.cmd === 'census') {
+    // Mirror of the official headless census: the same categories so the two
+    // engines can be compared side by side (see OFFICIAL_ENGINE_BASELINE.md).
+    const w = new World(defaultConfig({ seed: args.seed, pop: args.pop, verbose: false }));
+    const days = Math.min(args.years * 365, 30);
+    const tC0 = performance.now();
+    for (let d = 0; d < days; d++) {
+      w.stepDay();
+      const sample = 10 * 60;
+      let home = 0;
+      let atWork = 0;
+      let walking = 0;
+      let vehicle = 0;
+      for (let i = 0; i < w.simHigh; i++) {
+        if (w.alive[i] !== 1) continue;
+        const p = w.positionAt(i, sample);
+        if (p.status === 'commuting') {
+          if (w.sTripMode[i] === 3) walking++;
+          else vehicle++;
+        } else if (p.status === 'work') atWork++;
+        else home++;
+      }
+      const pop = home + atWork + walking + vehicle;
+      console.log(
+        `DAY ${d + 1} pop=${pop} home=${home} work=${atWork} walk=${walking} vehicle=${vehicle} ` +
+          `meals=${w.mealsEatenToday} wages=${w.wagesPaidToday.toFixed(2)} history=${w.hist.n} ` +
+          `health=${(w.sHealth.reduce((a, v, i) => a + (w.alive[i] === 1 ? v : 0), 0) / Math.max(1, pop)).toFixed(2)} ` +
+          `satisfaction=${(w.sHappiness.reduce((a, v, i) => a + (w.alive[i] === 1 ? v : 0), 0) / Math.max(1, pop)).toFixed(2)}`,
+      );
+    }
+    const ms = performance.now() - tC0;
+    console.log(
+      `SUMMARY days=${days} msPerDay=${(ms / days).toFixed(1)} sims=${w.population} ` +
+        `msPerSimDay=${(ms / days / w.population).toFixed(4)} hash=${w.stateHash()}`,
+    );
+    return;
+  }
+
   // Replay: rebuild a session from its seed and its intervention log. The
   // engine is deterministic, so this is an exact save/load of the session.
-  if (args.cmd === 'replay') {
-    const file = process.argv[3];
+  if (args.cmd === 'replay') {    const file = process.argv[3];
     const session = JSON.parse(readFileSync(file, 'utf8')) as {
       seed: number;
       pop: number;

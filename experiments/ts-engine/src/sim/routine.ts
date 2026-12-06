@@ -251,10 +251,8 @@ export function home(w: World, i: number, now: number): void {
     takeTrip(w, from, origin, now, w.sTripMode[i]);
   }
   w.sPos[i] = origin;
-  w.sTripDest[i] = -1;
-  w.sTripDepart[i] = -1;
-  w.sTripArrive[i] = -1;
-  w.sTripBack[i] = -1;
+  // The itinerary is kept until the next daily event resets it: the census and
+  // diagnostics can still see where the person was during the day.
   w.sFood[i] = clamp(w.sFood[i] + eatFromPantry(w, i, B.MEAL_DINNER), 0, 100);
   // The chain always ends by scheduling tomorrow: one Sim has one pending event.
   w.scheduleSim(i, w.sNextWake[i] > now ? w.sNextWake[i] : now + MIN_PER_DAY, SEV.DAY);
