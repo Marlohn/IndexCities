@@ -293,41 +293,73 @@ export function maybeLeaveHome(w: World, i: number, age: number, now: number): v
   if (o >= 0) moveHouseholdTo(w, nh, o, now);
 }
 
+/**
+ * Number of migrants the city admits this month.
+ *
+ * A migrant household needs two real things at once: one empty home and one
+ * open job. The flow is therefore limited by the smaller of the two stocks,
+ * never by how many people the city "would like" to have.
+ *
+ * The pull fills a small share of the matching pairs and is capped at 0,05%
+ * of the population per month. An earlier cap of 0,2% compounded: at 0,2% a
+ * month for 68 years the city multiplies by five even with moderating births
+ * and deaths (measured: 75k residents by year 68). A slow, self-limiting
+ * valve keeps housing and jobs as the pull without turning it into compound
+ * interest.
+ *
+ * Exported for the tests (same reason as `foodPriceFor` in economy.ts).
+ */
+export function migrationInflow(args: {
+  unitsFree: number;
+  jobsFree: number;
+  population: number;
+  unemployment: number;
+}): number {
+  const { unitsFree, jobsFree, population, unemployment } = args;
+  if (population <= 0) return 0;
+  // No empty home or no open job: nobody can be received, however attractive.
+  const matching = Math.min(unitsFree, jobsFree);
+  if (matching <= 0) return 0;
+  // High local unemployment closes the valve: outsiders should not arrive
+  // while residents cannot find work.
+  if (unemployment >= 0.1) return 0;
+  // Two percent of the matching stock per month, plus the first arrival that
+  // makes any opening meaningful, capped by a slow share of the population.
+  const share = Math.floor(matching * 0.02) + 1;
+  const cap = Math.max(1, Math.floor(population * 0.0005));
+  return Math.min(share, cap, matching);
+}
+
 /** Monthly migration: the city attracts people when it has room and work. */
 export function monthlyMigration(w: World, now: number): void {
   const adults = w.employed + w.unemployedAdults;
   const unemployment = adults > 0 ? w.unemployedAdults / adults : 0;
 
-  // Migrants respond to actual labour demand (open positions), not to spare
-  // beds: a unit with three free beds still houses only one family, so bed
-  // vacancy overstated the city's capacity and caused runaway immigration.
-  let totalPositions = 0;
-  for (let k = 0; k < w.aliveFirmCount; k++) totalPositions += w.fPositions[w.aliveFirms[k]];
-  // This deliberately uses the share of firms with openings, not the raw count
-  // of open positions: the latter stays high while profitable firms expand and
-  // turned immigration into exponential growth (18k by year 18 in testing).
-  const jobVacancy = totalPositions > 0 ? w.vacancyCount / totalPositions : 0;
-
-  let vacantUnits = 0;
-  const hn = w.aliveHomeCount;
-  const homes = w.aliveHomes;
-  for (let k = 0; k < hn; k++) {
-    const o = homes[k];
-    if (w.oHouseholds[o] === 0) vacantUnits++;
+  // Real open positions, firm by firm. The count is safe to use raw because
+  // migrationInflow saturates it against the population - the old design fed
+  // raw positions straight into the flow and the city compounded.
+  let jobsFree = 0;
+  for (let k = 0; k < w.aliveFirmCount; k++) {
+    const f = w.aliveFirms[k];
+    const open = w.fPositions[f] - w.fWorkers[f];
+    if (open > 0) jobsFree += open;
   }
-  const unitVacancy = hn > 0 ? vacantUnits / hn : 1;
 
-  if (unemployment < 0.1 && jobVacancy > 0.02 && unitVacancy > 0.02 && w.aliveFirmCount > 0) {
-    // A city with jobs and empty homes attracts workers. The inflow scales
-    // with the number of open positions, so a boom pulls people in and a
-    // recession stops the flow instead of scripted growth.
-    const demand = Math.round(w.population * 0.0012 * (jobVacancy * 10));
-    const inflow = Math.max(4, Math.min(Math.round(w.population * 0.002), demand));
-    for (let n = 0; n < inflow; n++) {
-      if (w.population >= w.cfg.simCapacity - 8) break;
-      immigrate(w, now);
-    }
-  } else if (unemployment > 0.13 && w.rng.float() < 0.25) {
+  // Empty homes: a unit with no household can receive one. The list is kept
+  // so migrants are housed in the units we counted, not in a lucky sample.
+  const vacant: number[] = [];
+  for (let k = 0; k < w.aliveHomeCount; k++) {
+    const o = w.aliveHomes[k];
+    if (w.oHouseholds[o] === 0) vacant.push(o);
+  }
+
+  const inflow = migrationInflow({ unitsFree: vacant.length, jobsFree, population: w.population, unemployment });
+  for (let n = 0; n < inflow; n++) {
+    if (w.population >= w.cfg.simCapacity - 8) break;
+    immigrate(w, now, vacant);
+  }
+
+  if (inflow === 0 && unemployment > 0.13 && w.rng.float() < 0.25) {
     // Emigration: an unemployed adult may give up on the city.
     for (let k = 0; k < 40; k++) {
       const i = w.aliveSims[(w.rng.float() * w.aliveSimCount) | 0];
@@ -350,7 +382,7 @@ export function monthlyMigration(w: World, now: number): void {
   }
 }
 
-function immigrate(w: World, now: number): void {
+function immigrate(w: World, now: number, vacant: number[]): void {
   const h = w.createHousehold();
   const age = 20 + w.rng.float() * 22;
   const birth = now - Math.round(age * MIN_PER_YEAR);
@@ -385,7 +417,17 @@ function immigrate(w: World, now: number): void {
   w.linkMember(i, h);
   w.scheduleSim(i, now + 1 + w.rng.int(60), SEV.DAY);
 
-  const o = findHomeFor(w, h, Math.max(800, w.sCash[i] * 0.15), 1);
+  // House the migrant in one of the empty units the inflow was counted on;
+  // fall back to the normal search when none of them is affordable.
+  const budget = Math.max(800, w.sCash[i] * 0.15);
+  let o = -1;
+  while (o < 0 && vacant.length > 0) {
+    const candidate = vacant.pop()!;
+    if (w.oAlive[candidate] === 1 && w.oHouseholds[candidate] === 0 && w.oRent[candidate] <= budget) {
+      o = candidate;
+    }
+  }
+  if (o < 0) o = findHomeFor(w, h, budget, 1);
   if (o >= 0) moveHouseholdTo(w, h, o, now);
 
   rebuildVacancies(w);

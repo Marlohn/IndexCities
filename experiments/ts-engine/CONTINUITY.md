@@ -36,6 +36,15 @@ Arquivos de resultado citados no relatório ficam em `tmp/` (não versionado):
   média (−18,4) e ausência de cenário comum entre os motores. Próxima pergunta:
   cenário comum mínimo (fixture `grid` oficial × cidade TS equivalente com o mesmo
   estímulo, ex. crescimento) para comparar a **reação**, não só o repouso.
+- **Ciclo 2 (reação)**: crescimento não é estímulo comum. Com +72 imóveis o TS não
+  ganhou moradores (migração limitada) e o oficial travou em congestão. Evidência,
+  não conclusão sobre o motor oficial (uma semente).
+- **Ciclo 3 (migração)**: a válvula passou a ler vagas reais de unidade e emprego.
+  A primeira correção estourou o teto (75.746 habitantes no ano 68, detectado numa
+  execução que morreu no ano 68 sem processo vivo às 18:14). O teto era 0,2%/mês da
+  população, que compõe ~5× em 68 anos. Reapertado para 0,05%/mês com preenchimento
+  de 2% do estoque de vagas; 45/45 testes; benchmark de 80 anos reexecutado:
+  mínimo diário 10.101, máximo 21.322, final 21.321 em 1.031 s.
 
 ## Hipóteses descartadas (e por quê)
 
