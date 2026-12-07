@@ -87,6 +87,8 @@ export class EntityTraffic {
   nextBucket = 0;
   lastAbs = 0;
   lastDayStart = -1;
+  /** Day start in ABSOLUTE SECONDS (wakeAt and loopSecAbs are seconds). */
+  lastDayStartSec = -1;
   /** Last second whose bucket was fully processed. */
   processedThrough = -1;
   /** Total active entities (compatibility for the tests). */
@@ -331,7 +333,7 @@ export class EntityTraffic {
         // event ran before that second was stepped, so the last stepped
         // second is one behind: the wake goes to stepClockAbs + 1.
         this.wakeAt[k] = w.loopSecAbs;
-        this.insertBucket(k, w.loopSecAbs - this.lastDayStart);
+        this.insertBucket(k, w.loopSecAbs - this.lastDayStartSec);
       }
     }
     this.spawned++;
@@ -643,6 +645,7 @@ export class EntityTraffic {
   private rebuildDay(dayStart: number, sec: number): void {
     if (this.lastDayStart === dayStart) return;
     this.lastDayStart = dayStart;
+    this.lastDayStartSec = dayStart * 60;
     this.processedThrough = -1;
     this.bucketHead.fill(-1);
     this.bucketTail.fill(-1);
@@ -650,8 +653,15 @@ export class EntityTraffic {
     this.nextBucket = 86400;
     for (let k = 0; k < this.pedListCount; k++) {
       const e = this.pedList[k];
-      const b = Math.max(sec, this.wakeAt[e] - dayStart);
+      const b = Math.max(sec, this.wakeAt[e] - this.lastDayStartSec);
       if (b < 86400) this.insertBucket(e, b);
+    }
+    // No pedestrian due today may be left outside every bucket (silent loss).
+    for (let k = 0; k < this.pedListCount; k++) {
+      const e = this.pedList[k];
+      if (this.wakeAt[e] < this.lastDayStartSec + 86400 && this.inBucket[e] === 0) {
+        throw new Error(`ped ${e} wake ${this.wakeAt[e]} outside every bucket`);
+      }
     }
   }
 
@@ -660,7 +670,8 @@ export class EntityTraffic {
     if (b <= this.processedThrough) {
       throw new Error(`wake in a past second: bucket ${b}, processed through ${this.processedThrough}`);
     }
-    if (b < 0 || b >= 86400) return;
+    if (b < 0) throw new Error(`wake bucket negative: ${b}`);
+    if (b >= 86400) return;
     this.inBucket[e] = 1;
     // Append at the tail: FIFO keeps the insertion order (rule e).
     this.wakeNext[e] = -1;
@@ -673,7 +684,7 @@ export class EntityTraffic {
 
   private bucketRemove(e: number): void {
     if (this.inBucket[e] === 0) return;
-    const b = this.wakeAt[e] - this.lastDayStart;
+    const b = this.wakeAt[e] - this.lastDayStartSec;
     const p = this.wakePrev[e];
     const n = this.wakeNext[e];
     if (p >= 0) this.wakeNext[p] = n;
