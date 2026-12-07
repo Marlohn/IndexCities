@@ -91,6 +91,8 @@ export const B = {
   FOOD_SHOP_DAYS: 4,
   /** Meals carried by one delivery truck. */
   FOOD_DELIVERY_CAP: 2_000,
+  /** Smallest order worth a truck: tiny top-ups would flood the roads. */
+  FOOD_DELIVERY_MIN: 500,
   /** Maximum delivery trips per day (fleet size). */
   FOOD_MAX_DELIVERIES: 80,
   /** Wholesale price a shop pays a local producer, per meal. */

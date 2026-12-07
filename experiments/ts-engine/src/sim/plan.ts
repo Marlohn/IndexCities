@@ -440,7 +440,7 @@ export function planDay(w: World, i: number, now: number): void {
   } else {
     const h = w.sHousehold[i];
     const pantryLow = h >= 0 && w.hPantry[h] < w.hMembers[h] * 2;
-    if (pantryLow && w.shopFirm >= 0) w.scheduleSim(i, eveningShop, SEV.SHOP);
+    if (pantryLow && w.shopListCount > 0) w.scheduleSim(i, eveningShop, SEV.SHOP);
     else w.scheduleSim(i, eveningHome, SEV.HOME);
   }
 }

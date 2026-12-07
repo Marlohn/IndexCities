@@ -150,10 +150,18 @@ export function deliverFood(w: World, now: number): void {
   let inTransit = 0;
   for (let s = 0; s < w.shipCount; ) {
     if (w.shipArrive[s] <= now) {
-      w.foodStock += w.shipUnits[s];
+      // The goods enter the shelf of the shop they were sent to, never a
+      // city-wide pool: a shop that paid is the shop that receives.
+      const shop = w.shipShop[s];
+      if (shop >= 0 && w.fAlive[shop] === 1) {
+        w.fFood[shop] += w.shipUnits[s];
+        w.foodStock += w.shipUnits[s];
+        w.fIncoming[shop] = Math.max(0, w.fIncoming[shop] - w.shipUnits[s]);
+      }
       w.shipCount--;
       w.shipUnits[s] = w.shipUnits[w.shipCount];
       w.shipArrive[s] = w.shipArrive[w.shipCount];
+      w.shipShop[s] = w.shipShop[w.shipCount];
     } else {
       inTransit += w.shipUnits[s];
       s++;
@@ -162,7 +170,8 @@ export function deliverFood(w: World, now: number): void {
   w.foodInTransit = inTransit;
 }
 
-/** Scans the firms for staffed shops and records the reference shop. */
+/** Scans the firms for staffed shops, records the reference shop and the
+ * daily list used for O(1) choices. */
 export function foodShops(w: World): { openShops: number; retailWorkers: number } {
   const n = w.aliveFirmCount;
   const af = w.aliveFirms;
@@ -170,80 +179,89 @@ export function foodShops(w: World): { openShops: number; retailWorkers: number 
   let retailWorkers = 0;
   let bestShop = -1;
   let bestWorkers = 0;
+  let listed = 0;
   for (let k = 0; k < n; k++) {
     const f = af[k];
     if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
     if (w.fWorkers[f] <= 0) continue;
     openShops++;
     retailWorkers += w.fWorkers[f];
+    if (listed < w.shopList.length) w.shopList[listed++] = f;
     if (w.fWorkers[f] > bestWorkers) {
       bestWorkers = w.fWorkers[f];
       bestShop = f;
     }
   }
+  w.shopListCount = listed;
   w.retailOpen = openShops;
   w.shopFirm = bestShop;
   return { openShops, retailWorkers };
 }
 
+/** Shelf target of one shop: enough for its share of the city, and large
+ * enough to justify full truckloads. */
+export function perShopFoodTarget(w: World, openShops: number): number {
+  return Math.max(
+    B.FOOD_DELIVERY_MIN * 2,
+    (w.population * B.FOOD_SHOP_DAYS) / Math.max(1, openShops),
+  );
+}
+
 /**
- * Orders food for the shops until `target` is covered: first from local farms
- * (truck trips that must route), then imported (a truck from the city gate).
- * Orders are shipments: they arrive only when the trip completes.
+ * Orders food for the shops until each shelf is covered: first from local
+ * farms (truck trips that must route), then imported (a truck from the city
+ * gate). Orders are shipments tied to a specific shop and arrive only when the
+ * trip completes.
  */
-export function stockFood(w: World, now: number, target: number): void {
+export function stockFood(w: World, now: number, perShopTarget: number): void {
   const n = w.aliveFirmCount;
   const af = w.aliveFirms;
-  let need = target - w.foodStock - w.foodInTransit;
-  if (need <= 0) return;
+  for (let s = 0; s < w.shopListCount; s++) {
+    const shop = w.shopList[s];
+    if (w.fAlive[shop] === 0) continue;
+    let need = perShopTarget - w.fFood[shop] - w.fIncoming[shop];
+    if (need < B.FOOD_DELIVERY_MIN) continue;
 
-  for (let m = 0; m < n && need > 0 && w.deliveriesToday < B.FOOD_MAX_DELIVERIES; m++) {
-    const farm = af[m];
-    if (w.fAlive[farm] === 0 || w.fSector[farm] !== SECTOR.INDUSTRY) continue;
-    if (w.fFood[farm] <= 0 || w.shopFirm < 0) continue;
-    const shop = w.shopFirm;
-    const units = Math.min(B.FOOD_DELIVERY_CAP, w.fFood[farm], need);
-    if (units <= 0) continue;
-    const trip = takeTrip(w, w.fDistrict[farm], w.fDistrict[shop], now, MODE.TRUCK);
-    if (trip < 0) continue;
-    if (w.shipCount >= w.shipUnits.length) return;
-    w.fFood[farm] -= units;
-    w.fSold[farm] += units;
-    need -= units;
-    w.deliveriesToday++;
-    w.shipUnits[w.shipCount] = units;
-    w.shipArrive[w.shipCount] = now + Math.ceil(trip);
-    w.shipCount++;
-    // Wholesale payment: a transfer between firms, never new money.
-    const cost = units * B.FOOD_WHOLESALE;
+    for (let m = 0; m < n && need > 0 && w.deliveriesToday < B.FOOD_MAX_DELIVERIES; m++) {
+      const farm = af[m];
+      if (w.fAlive[farm] === 0 || w.fSector[farm] !== SECTOR.INDUSTRY) continue;
+      if (w.fFood[farm] <= 0) continue;
+      const units = Math.min(B.FOOD_DELIVERY_CAP, w.fFood[farm], need);
+      if (units <= 0) continue;
+      const trip = takeTrip(w, w.fDistrict[farm], w.fDistrict[shop], now, MODE.TRUCK);
+      if (trip < 0) continue;
+      if (w.shipCount >= w.shipUnits.length) return;
+      w.fFood[farm] -= units;
+      w.fSold[farm] += units;
+      need -= units;
+      w.deliveriesToday++;
+      w.shipUnits[w.shipCount] = units;
+      w.shipArrive[w.shipCount] = now + Math.ceil(trip);
+      w.shipShop[w.shipCount] = shop;
+      w.shipCount++;
+      w.fIncoming[shop] += units;
+      // Wholesale payment: a transfer between firms, never new money.
+      const cost = units * B.FOOD_WHOLESALE;
+      w.fCash[shop] -= cost;
+      w.fCash[farm] += cost;
+      w.fPurchases[shop] += cost;
+    }
+
+    // Imports cover the rest for this shop. They need a truck route from the
+    // city gate; without it the shortage is real and people go hungry.
+    if (need <= 0) continue;
+    const trip = takeTrip(w, 0, w.fDistrict[shop], now, MODE.TRUCK);
+    if (trip < 0 || w.shipCount >= w.shipUnits.length) continue;
+    const cost = need * B.FOOD_IMPORT_PRICE;
     w.fCash[shop] -= cost;
-    w.fCash[farm] += cost;
     w.fPurchases[shop] += cost;
+    w.payExternal(cost, 'import');
+    w.shipUnits[w.shipCount] = need;
+    w.shipArrive[w.shipCount] = now + Math.ceil(trip);
+    w.shipShop[w.shipCount] = shop;
+    w.shipCount++;
+    w.fIncoming[shop] += need;
   }
-
-  // Imports cover the rest. They need a staffed shop and a truck route from
-  // the city gate; without either the shortage is real and people go hungry.
-  if (need <= 0 || w.shopFirm < 0 || w.retailOpen <= 0) return;
-  const importShop = w.shopFirm;
-  const trip = takeTrip(w, 0, w.fDistrict[importShop], now, MODE.TRUCK);
-  if (trip < 0 || w.shipCount >= w.shipUnits.length) return;
-  const cost = need * B.FOOD_IMPORT_PRICE;
-  let retailWorkers = 0;
-  for (let k = 0; k < n; k++) {
-    const f = af[k];
-    if (w.fAlive[f] === 1 && w.fSector[f] === SECTOR.RETAIL) retailWorkers += w.fWorkers[f];
-  }
-  for (let k = 0; k < n && retailWorkers > 0; k++) {
-    const f = af[k];
-    if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
-    const share = (cost * w.fWorkers[f]) / retailWorkers;
-    w.fCash[f] -= share;
-    w.fPurchases[f] += share;
-  }
-  w.payExternal(cost, 'import');
-  w.shipUnits[w.shipCount] = need;
-  w.shipArrive[w.shipCount] = now + Math.ceil(trip);
-  w.shipCount++;
 }
 
 /** Daily clearing of consumer spending and external demand into firm revenue. */
@@ -253,14 +271,13 @@ export function settleEconomy(w: World): void {
   const n = w.aliveFirmCount;
   const af = w.aliveFirms;
   const shops = foodShops(w);
-  const foodSpend = w.foodSpendToday;
 
   let marketSpend = 0;
   for (let s = 0; s < 4; s++) {
     rev[s] = 0;
     marketSpend += spend[s];
   }
-  const consumer = marketSpend + foodSpend;
+  const consumer = marketSpend;
 
   // Consumer demand is cleared only among market sectors (0..2). Public
   // services are funded by the treasury in monthlyFirms(). A share of what
@@ -305,9 +322,12 @@ export function settleEconomy(w: World): void {
     marketCleared += amount;
   }
 
-  // The meal money goes to the shops that sold the meals, weighted like any
-  // other retail revenue. A shop that pays a supplier or an importer must
-  // first receive the customer's payment.
+  // The meal money is credited directly by the shop event to the shop that
+  // sold it (see routine.shop), so it does not pass through a sector pool.
+
+  // Fuel: drivers paid the shops; the shops import what they sold. Imports are
+  // a real external payment (the money leaves the city through the reserve).
+  const fuelSpend = w.fuelSpendToday;
   let retailWeight = 0;
   for (let k = 0; k < n; k++) {
     const f = af[k];
@@ -316,26 +336,6 @@ export function settleEconomy(w: World): void {
     if (workers <= 0) continue;
     retailWeight += workers * w.fProductivity[f] * (0.7 + w.fQuality[f]);
   }
-  let foodCleared = 0;
-  if (retailWeight > 0 && foodSpend > 0) {
-    for (let k = 0; k < n; k++) {
-      const f = af[k];
-      if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
-      const workers = w.fWorkers[f];
-      if (workers <= 0) continue;
-      const wt = workers * w.fProductivity[f] * (0.7 + w.fQuality[f]);
-      const amount = (foodSpend * wt) / retailWeight;
-      w.fRevenue[f] += amount;
-      w.fCash[f] += amount;
-      rev[0] += amount;
-      foodCleared += amount;
-    }
-  }
-
-  // Fuel: drivers paid the shops; the shops import what they sold. Imports are
-  // a real external payment (the money leaves the city through the reserve).
-  const fuelSpend = w.fuelSpendToday;
-  let fuelCleared = 0;
   if (retailWeight > 0 && fuelSpend > 0) {
     for (let k = 0; k < n; k++) {
       const f = af[k];
@@ -347,7 +347,6 @@ export function settleEconomy(w: World): void {
       w.fRevenue[f] += amount;
       w.fCash[f] += amount;
       rev[0] += amount;
-      fuelCleared += amount;
     }
   }
   const fuelTarget = Math.max(500, w.population * 2);
@@ -367,6 +366,7 @@ export function settleEconomy(w: World): void {
   }
   w.fuelSpendToday = 0;
   w.fuelPrice = 1 + Math.min(1, Math.max(0, 1 - w.fuelStock / fuelTarget));
+  w.foodSpendToday = 0;
 
   // The city sells to the rest of the country, weighted by sector: industry
   // exports manufactures, services export little, retail mostly serves locals.
@@ -387,7 +387,7 @@ export function settleEconomy(w: World): void {
   // Money conservation audit: household spending that no local firm received
   // is an import - including the intentional import share, demand in a sector
   // with no active supply, and food no shop sold. It is never left unaccounted.
-  w.payExternal(marketSpend - marketCleared + (foodSpend - foodCleared), 'import');
+  w.payExternal(marketSpend - marketCleared, 'import');
   w.receiveExternal(exportPool, 'export');
 
   w.gdpToday = consumer + exportPool;
@@ -412,7 +412,11 @@ export function settleEconomy(w: World): void {
   // through production, delivery, purchase and consumption). A closed shop
   // blocks *sales*, it does not destroy the stock.
   if (shops.openShops > 0) {
-    stockFood(w, w.day * MIN_PER_DAY + 12 * 60, Math.max(200, w.population * B.FOOD_SHOP_DAYS));
+    stockFood(
+      w,
+      w.day * MIN_PER_DAY + 12 * 60,
+      perShopFoodTarget(w, shops.openShops),
+    );
   }
 
   w.foodConsumedToday = 0;

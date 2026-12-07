@@ -96,8 +96,16 @@ escala provam o núcleo, não o jogo completo.
   população 13.204, mínimo 10.100, felicidade 32,6 (a renda familiar caiu, a
   calibração de salários é o próximo item).
 - **Abertos**: ids de empresas/imóveis/domicílios no histórico ainda são slots;
-  saldos privados negativos sem credor registrado; uma loja de referência
-  global em vez de estoque por loja; o oráculo tem tolerâncias frouxas.
+  saldos privados negativos sem credor registrado; o oráculo tem tolerâncias frouxas.
+- **Comércio por loja (ciclo seguinte)**: cada mercearia tem prateleira, recebe
+  entregas específicas e recebe a receita da própria venda. A implementação
+  revelou três defeitos reais corrigidos: milhares de caminhões carregando
+  poucas refeições (carga mínima), pedidos duplicados sem contar o que já estava
+  em trânsito (controle por loja) e concentração de clientes numa loja só
+  (escolha pela mais próxima com estoque). Em 20 anos: população 11.763,
+  mínimo 10.100, cofre positivo, mas **desemprego 31%** porque há só ~20 vagas
+  abertas para 2.369 adultos desempregados: as empresas criam menos vagas
+  quando perdem lucratividade. Calibração econômica em aberto.
 
 ## Próxima ação técnica concreta
 

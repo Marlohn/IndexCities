@@ -235,6 +235,8 @@ export class World {
   fFood: Float32Array;
   /** Recent sales (deliveries out), decayed monthly: drives adaptive production. */
   fSold: Float32Array;
+  /** Goods already on a truck to this shop: not on the shelf yet, but ordered. */
+  fIncoming: Float32Array;
   /** Purchases paid this month (wholesale, imports): real outflow that must
    * count against profit, not only against cash. */
   fPurchases: Float32Array;
@@ -322,7 +324,12 @@ export class World {
    * delivery (no allocation in the hot path). */
   shipUnits = new Float32Array(256);
   shipArrive = new Int32Array(256);
+  /** Shop that receives each shipment (the goods belong to a specific store). */
+  shipShop = new Int32Array(256);
   shipCount = 0;
+  /** Staffed shops of the day, for O(1) choices by Sims. */
+  shopList = new Int32Array(512);
+  shopListCount = 0;
   /** Money households spent on meals today. It belongs to the shops that sold
    * the food, not to the generic sector pool: a shop pays its supplier and
    * must receive the sale. */
@@ -575,6 +582,7 @@ export class World {
     this.fCash = f32a();
     this.fFood = f32a();
     this.fSold = f32a();
+    this.fIncoming = f32a();
     this.fPurchases = f32a();
     this.fRevenue = f32a();
     this.fCost = f32a();
@@ -831,6 +839,7 @@ export class World {
     w.fCash[f] = capital;
     w.fFood[f] = 0;
     w.fSold[f] = 0;
+    w.fIncoming[f] = 0;
     w.fPurchases[f] = 0;
     w.fRevenue[f] = 0;
     w.fCost[f] = 0;
@@ -853,11 +862,9 @@ export class World {
       this.treasury += this.fCash[f];
       this.fCash[f] = 0;
     }
-    // A closed firm's stock is liquidated to the shops instead of vanishing
-    // (SPEC: goods never appear or disappear without origin and destination).
-    if (this.fFood[f] > 0 && this.fSector[f] === SECTOR.INDUSTRY) {
-      this.foodStock += this.fFood[f];
-    }
+    // Goods held by a closed firm leave the shop aggregate on its shelf: they
+    // do not teleport to another shop.
+    if (this.fSector[f] === SECTOR.RETAIL) this.foodStock -= this.fFood[f];
     this.fFood[f] = 0;
     if (this.shopFirm === f) this.shopFirm = -1;
     this.fAlive[f] = 0;

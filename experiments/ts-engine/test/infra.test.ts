@@ -66,16 +66,19 @@ test('a blackout hurts firms and households instead of being cosmetic', () => {
   const blackout = new World(defaultConfig({ seed: 7, pop: 800, grid: 6, verbose: false }));
   blackout.energyCapacity = 0;
   blackout.waterCapacity = 100_000;
+  let producedN = 0;
+  let producedB = 0;
   for (let d = 0; d < 30; d++) {
     normal.stepDay();
     blackout.stepDay();
+    producedN += normal.foodProducedToday;
+    producedB += blackout.foodProducedToday;
   }
-  // Both worlds start identical; the blackout may even cost lives, so the
-  // populations are allowed (expected) to diverge.
+  assert.ok(producedN > 0, 'nothing was produced in the normal city, so the test proves nothing');
   assert.equal(blackout.serviceFactor, 0, 'the blackout was not total');
   assert.ok(
-    blackout.foodProducedToday < normal.foodProducedToday,
-    `production did not fall in a blackout: ${blackout.foodProducedToday} vs ${normal.foodProducedToday}`,
+    producedB < producedN * 0.6,
+    `production did not fall substantially in a blackout: ${producedB} vs ${producedN}`,
   );
   let happyN = 0;
   let happyB = 0;

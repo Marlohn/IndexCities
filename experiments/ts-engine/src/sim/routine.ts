@@ -3,7 +3,7 @@ import { B } from './balance.ts';
 import { clamp } from '../core/math.ts';
 import { MIN_PER_DAY, MIN_PER_YEAR, SECTOR, SEV } from './constants.ts';
 import { takeTrip, pickMode, MODE } from './traffic.ts';
-import { deliverFood, foodShops, stockFood } from './economy.ts';
+import { deliverFood, foodShops, stockFood, perShopFoodTarget } from './economy.ts';
 
 /**
  * The working day of one Sim as a chain of independent events.
@@ -223,23 +223,49 @@ export function shiftEnd(w: World, i: number, now: number): void {
 
   // After work: restock the pantry if it is low, otherwise go home.
   const pantryLow = h >= 0 && w.hPantry[h] < w.hMembers[h] * 2;
-  if (pantryLow && w.shopFirm >= 0) w.scheduleSim(i, now + 15, SEV.SHOP);
+  if (pantryLow && w.shopListCount > 0) w.scheduleSim(i, now + 15, SEV.SHOP);
   else w.scheduleSim(i, now + 15, SEV.HOME);
 }
 
 /** A real errand to a shop: meals only change hands after the trip. */
 export function shop(w: World, i: number, now: number): void {
   const h = w.sHousehold[i];
-  // The shelf is restocked on demand: deliveries that already arrived are
-  // unloaded, and a low shelf dispatches trucks right now (they arrive after
-  // their trip, never instantly).
+  // Deliveries that already arrived are unloaded; a low shelf dispatches
+  // trucks right now (they arrive after their trip, never instantly).
   deliverFood(w, now);
-  foodShops(w);
-  const target = Math.max(200, w.population * B.FOOD_SHOP_DAYS);
-  if (w.foodStock < target * 0.5) stockFood(w, now, target);
-  const shopFirm = w.shopFirm;
+  const shops = foodShops(w);
+  const perShop = perShopFoodTarget(w, shops.openShops);
+  let low = false;
+  for (let s = 0; s < w.shopListCount && !low; s++) {
+    if (w.fFood[w.shopList[s]] < perShop * 0.5) low = true;
+  }
+  if (low) stockFood(w, now, perShop);
+
   const home = w.sHome[i];
   const origin = home >= 0 ? w.oDistrict[home] : w.sPos[i];
+
+  // Choose among a few candidate shops: the nearest one with stock (SPEC:
+  // price, distance and availability), not just the fullest, which starved
+  // every other shop of customers. Bounded search, no full scan per Sim.
+  let shopFirm = -1;
+  let bestScore = -Infinity;
+  const here = w.sPos[i] >= 0 ? w.sPos[i] : origin;
+  const G = w.cfg.grid;
+  const hx = here % G;
+  const hy = (here / G) | 0;
+  const tries = Math.min(4, w.shopListCount);
+  for (let t = 0; t < tries; t++) {
+    const f = w.shopList[(w.rng.float() * w.shopListCount) | 0];
+    if (w.fAlive[f] === 0) continue;
+    const d = w.fDistrict[f];
+    const dist = Math.abs((d % G) - hx) + Math.abs(((d / G) | 0) - hy);
+    const score = (w.fFood[f] > 0 ? 100 : 0) - dist;
+    if (score > bestScore) {
+      bestScore = score;
+      shopFirm = f;
+    }
+  }
+  if (shopFirm < 0 && w.shopListCount > 0) shopFirm = w.shopList[0];
   const from = w.sPos[i] >= 0 ? w.sPos[i] : origin;
   if (shopFirm < 0 || w.fAlive[shopFirm] === 0) {
     w.scheduleSim(i, now + 30, SEV.HOME);
@@ -260,21 +286,23 @@ export function shop(w: World, i: number, now: number): void {
     return;
   }
   const arriveShop = now + Math.ceil(t1);
-  // Buy what the shop can sell, the household can pay and the pantry can hold.
-  // The month's rent is reserved: groceries must not consume the money that
-  // keeps the family housed (the arrears loop was fed by exactly that).
+  // Buy from THIS shop's shelf: what it has, what the household can pay and
+  // what the pantry can hold. The month's rent is reserved.
   const price = mealPrice(w);
   const cash = h >= 0 ? w.hCash[h] : w.sCash[i];
   const reserve = h >= 0 ? w.hRent[h] : 0;
   const money = Math.max(0, cash - reserve);
   const space = h >= 0 ? pantryCapacity(w, h) - w.hPantry[h] : 0;
-  const units = Math.floor(Math.min(w.foodStock, price > 0 ? money / price : 0, Math.max(0, space)));
+  const units = Math.floor(Math.min(w.fFood[shopFirm], price > 0 ? money / price : 0, Math.max(0, space)));
   if (units > 0 && h >= 0) {
+    w.fFood[shopFirm] -= units;
     w.foodStock -= units;
     w.hPantry[h] += units;
     const cost = units * price;
     w.hCash[h] -= cost;
-    w.foodSpendToday += cost;
+    // The sale belongs to the shop that made it: who pays is who receives.
+    w.fRevenue[shopFirm] += cost;
+    w.fCash[shopFirm] += cost;
     w.mealsBoughtToday += units;
   }
   const t2 = takeTrip(w, shopDist, origin, arriveShop, mode);
