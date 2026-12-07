@@ -153,16 +153,32 @@ Arquivos de resultado citados no relatório ficam em `tmp/` (não versionado):
   spawn falso; nenhum efeito no comportamento); `behaviorHash` passou a ler
   "andando" como estado observável (`pedWalking` ou `slot>0`) em vez do detalhe
   interno de cada modo.
-- **Prova**: oráculo chaveado por Sim + sequência de viagem, comparado como
-  CONJUNTOS: 0 linhas exclusivas em 2 dias (9.467 linhas) e em 30 dias (130.330
-  linhas). Em 30 dias os dois modos dão os mesmos concluídos, carros, população,
-  dinheiro e `behaviorHash`. O `sleepPeds` agora é o padrão e os dois testes de
+- **Segunda causa, achada na prova de 60 dias (grade 18)**: o heap comparava o
+  minuto fracionário no `push` (ex.: 481,507) mas guardava truncado (481), o que
+  quebrava a invariante do heap e podia esconder um evento menor atrás de um
+  maior. Corrigido normalizando o tempo no `push` (`Math.trunc`). A linha de base
+  de 30 dias não mudou com isso (14.098 / 22.599 / 852 / 107.610.082,35 /
+  2.114.468.949), mas a de grade 18 mudou.
+- **Otimização**: com `sleepPeds`, o `stepSecond` não percorre mais a lista de
+  pedestres (só a de carros); os pedestres dormindo são tratados só pelos baldes.
+  A ordem relativa dos carros não muda: a passada 0 é apenas `carList` (as listas
+  são separadas desde 45c47c9).
+- **Prova final**: oráculo de conjuntos com 0 exclusivas em 2, 3, 30 e 60 dias
+  (pop 800, grade 8); 365 dias com pedestres, carros, população, dinheiro e
+  `behaviorHash` iguais entre os modos (325.530 / 123.319 / 870 /
+  107.610.008,21 / 3.627.790.825). O `sleepPeds` é o padrão e os dois testes de
   equivalência são permanentes (sem `todo`).
-- **Medição de 1 ano (grade 18, semente 7, 10 mil Sims, físico+stress)**:
-  **387 ms/dia**, **526 entidades ativas às 03:00**, 3.667.730 pedestres
-  concluídos, 1.598.202 carros concluídos, população 10.253. Tarefa a pé média:
-  **11,29 quarteirões ≈ 52,7 min andando** (cada quarteirão = 280 s). O run de 80
-  anos em `tmp/g18_s7_80y.txt` não foi tocado.
+- **A/B de 60 dias, grade 18, semente 7, 10 mil Sims, físico+stress**: 45c47c9
+  **209 ms/dia**; 8d83cf5+correções com `sleepPeds=false` **218 ms/dia**; com
+  `sleepPeds=true` **104 ms/dia** (contagens e hash idênticos entre os dois
+  últimos). Perfil do dorminhoco (30 dias): `stepSecond` ainda 72,8% do tempo
+  antes da otimização; depois dela, nova medição pendente.
+- **Medição de 1 ano (grade 18, semente 7, 10 mil Sims, físico+stress), feita
+  antes destas correções**: 387 ms/dia; o valor de "526 ativas às 03:00" está
+  ERRADO (o script misturava minuto com segundo e amostrava perto da meia-noite;
+  unidade corrigida em `tmp/year_g18.ts`, medição de 03:00 pendente). Tarefa a pé
+  média: **11,29 quarteirões ≈ 52,7 min andando** (cada quarteirão = 280 s). O run
+  de 80 anos em `tmp/g18_s7_80y.txt` não foi tocado.
 
 ## Principal bloqueio
 

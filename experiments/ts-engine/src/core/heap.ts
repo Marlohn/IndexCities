@@ -68,6 +68,10 @@ export class EventHeap {
   }
 
   push(time: number, ent: number, code: number, ver: number): void {
+    // The time is stored in an Int32Array, so it is truncated anyway. Compare
+    // the stored value, not the raw one: comparing 481.5 against a stored 481
+    // put the new event below a parent it should precede, breaking the heap.
+    time = Math.trunc(time);
     if (this.size === this.cap) this.grow();
     const t = this.t;
     const e = this.ent;

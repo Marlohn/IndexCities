@@ -364,8 +364,10 @@ export class EntityTraffic {
     this.secondsStepped++;
     this.entityIters += this.listCount;
     // Two independent passes: cars first, then pedestrians. Each list has its
-    // own order and count, so one system cannot perturb the other.
-    for (let pass = 0; pass < 2; pass++) {
+    // own order and count, so one system cannot perturb the other. With
+    // sleepPeds the pedestrian pass is skipped entirely: sleeping pedestrians
+    // are processed by the wake buckets below, never by walking the list.
+    for (let pass = 0; pass < (this.sleepPeds ? 1 : 2); pass++) {
       const list = pass === 0 ? this.carList : this.pedList;
       for (let k = 0; k < (pass === 0 ? this.carListCount : this.pedListCount); ) {
       const e = list[k];
@@ -476,11 +478,6 @@ export class EntityTraffic {
         }
       } else {
         // Pedestrian: crosses only on the walk signal, then walks a block.
-        if (this.sleepPeds) {
-          // Processed by the wake buckets, not every second.
-          k++;
-          continue;
-        }
         if (this.idx[e] === idx && this.slot[e] === 0) {
           const g = this.green(this.laneFrom[lane], lane, sec);
           this.oracle(e, abs, g ? 'verde' : 'vermelho', idx, true);
