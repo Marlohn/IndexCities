@@ -75,6 +75,8 @@ export class EntityTraffic {
   /** Handler decisions for the traced Sim (depart/home). */
   handlerTrail: string[] = [];
   lastPedLogged: Int8Array;
+  /** Per-Sim trip sequence for the oracle key (entity numbers are labels). */
+  simTripSeq: Int32Array;
   pedWalking: Uint8Array;
   segStart: Int32Array;
   wakeAt: Int32Array;
@@ -209,6 +211,7 @@ export class EntityTraffic {
     this.carList = new Int32Array(ENTITY_CAP);
     this.pedList = new Int32Array(ENTITY_CAP);
     this.lastPedLogged = new Int8Array(ENTITY_CAP).fill(-1);
+    this.simTripSeq = new Int32Array(this.w.cfg.simCapacity);
     this.pedWalking = new Uint8Array(ENTITY_CAP);
     this.segStart = new Int32Array(ENTITY_CAP);
     this.wakeAt = new Int32Array(ENTITY_CAP);
@@ -327,6 +330,7 @@ export class EntityTraffic {
       this.inBucket[k] = 0;
       this.wakePrev[k] = -1;
       this.wakeNext[k] = -1;
+      if (this.sim[k] >= 0) this.simTripSeq[this.sim[k]]++;
       this.oracle(k, w.stepClockAbs, 'spawn', 0, true);
       if (this.sleepPeds && this.lastDayStart >= 0) {
         // First light check in the very second of the spawn (rule a). The
@@ -632,7 +636,11 @@ export class EntityTraffic {
       if (this.lastPedLogged[e] === 0) return;
       this.lastPedLogged[e] = 0;
     }
-    this.oracleLines.push(`${abs} ${e} ${this.sim[e]} ${what} ${idx}`);
+    const sim = this.sim[e];
+    const seq = sim >= 0 ? this.simTripSeq[sim] : -1;
+    // Entity numbers are labels (slots are recycled in a different order);
+    // the key is the Sim and their trip sequence.
+    this.oracleLines.push(`${abs} ${sim} ${seq} ${what} ${idx}`);
   }
 
   /** Prepares the day's wake buckets (called at the start of each day). */
@@ -746,6 +754,34 @@ export class EntityTraffic {
     this.segStart[e] = abs - 1;
     this.wakeAt[e] = abs + 279;
     this.insertBucket(e, sec + 279);
+  }
+
+  /**
+   * Behaviour fingerprint without entity numbers: lane slots, parking and an
+   * order-independent per-Sim combination. Entity slots are labels recycled in
+   * another order, so they must not enter an equivalence proof.
+   */
+  behaviorHash(): number {
+    let h = 2166136261;
+    const mix = (v: number): void => {
+      h ^= v | 0;
+      h = Math.imul(h, 16777619);
+    };
+    for (let s = 0; s < this.laneSlots.length; s++) mix(this.laneSlots[s]);
+    for (let n = 0; n < this.parking.length; n++) mix(this.parking[n]);
+    let pedSum = 0;
+    for (let k = 0; k < this.pedListCount; k++) {
+      const e = this.pedList[k];
+      pedSum = (pedSum + Math.imul(this.sim[e] + 1, 31) + this.idx[e] * 7 + this.pedWalking[e]) >>> 0;
+    }
+    mix(pedSum);
+    let carSum = 0;
+    for (let k = 0; k < this.carListCount; k++) {
+      const e = this.carList[k];
+      carSum = (carSum + Math.imul(this.sim[e] + 1, 31) + this.idx[e] * 7 + this.slot[e]) >>> 0;
+    }
+    mix(carSum);
+    return h >>> 0;
   }
 
   /** Deterministic fingerprint of the entity state. */
