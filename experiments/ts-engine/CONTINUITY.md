@@ -6,6 +6,8 @@ Atualizado a cada ciclo validado.
 ## Enquadramento (correções do supervisor, 06/12/2026)
 
 - **Arquitetura do experimento decidida pelo supervisor Claude por delegação do Marlohn em 06/12/2026.**
+- **Decisão do Marlohn (07/12): o objetivo agora é PERFORMANCE** - provar que o motor aguenta a vida de 10 mil Sims com o trânsito físico junto. **A economia fica parada.**
+- **Valores escolhidos pelo supervisor são pequenas decisões locais PENDENTES DE REVISÃO HUMANA, não regras:** margem comercial 200%, produtividade 600 refeições/trabalhador, refeição 35 pontos, poupança acima de 3 meses volta ao consumo, filial com caixa acima de 6 meses. **Ficam as correções de bug** (aluguel em dobro, cofre sem dívida, Reserva negativa, custo médio do estoque).
 - **"80 anos em 6 h" NÃO é requisito.** A SPEC trata a duração como referência
   de medição. A meta do Marlohn, nas palavras dele: **"meus planos são no mínimo
   10 mil"** (10 mil Sims vivos).

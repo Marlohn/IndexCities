@@ -4,6 +4,7 @@ import { History } from '../core/hist.ts';
 import { DAYS_PER_YEAR, MIN_PER_DAY, MIN_PER_YEAR, SEV, SECTOR } from './constants.ts';
 import { genesis } from './genesis.ts';
 import { initRoads, rebuildRoutes } from './traffic.ts';
+import { EntityTraffic } from './entities.ts';
 import { planDay } from './plan.ts';
 import { routineEvent } from './routine.ts';
 import { finishDay } from './daily.ts';
@@ -27,6 +28,10 @@ export interface Config {
   taxRate: number;
   /** Calibration knob for realised fertility (see B.FERTILITY_SCALE). */
   fertilityScale: number;
+  /** Entity-level traffic (cars, pedestrians) instead of edge flow. */
+  physicalTraffic: boolean;
+  /** Stress load: every adult 18-64 travels twice a day, employed or not. */
+  stress: boolean;
   /** Annual property-tax rates, the six municipal controls of the SPEC:
    * residential, commercial and industrial, each low/high density. */
   taxResLow: number;
@@ -68,6 +73,8 @@ export function defaultConfig(partial: Partial<Config> = {}): Config {
     startYear: 2026,
     taxRate: 0.12,
     fertilityScale: B_FERTILITY,
+    physicalTraffic: false,
+    stress: false,
     taxResLow: 0.004,
     taxResHigh: 0.005,
     taxComLow: 0.006,
@@ -132,6 +139,9 @@ export class World {
    * with real attendance (SPEC: enrolment alone does not teach). */
   sSchoolDays: Int32Array;
   sSchoolMissed: Int32Array;
+  /** Days this Sim ended hungry (food need below 30): the robust metric,
+   * instead of a single end-of-run snapshot. */
+  sHungryDays: Int32Array;
   sJob: Int32Array;
   sJobSince: Int32Array;
   sSalary: Float32Array;
@@ -338,6 +348,8 @@ export class World {
   /** Staffed shops of the day, for O(1) choices by Sims. */
   shopList = new Int32Array(512);
   shopListCount = 0;
+  /** The retail firm Sims visit to buy food; -1 when none is staffed. */
+  shopFirm = -1;
   /** Money households spent on meals today. It belongs to the shops that sold
    * the food, not to the generic sector pool: a shop pays its supplier and
    * must receive the sale. */
@@ -391,8 +403,12 @@ export class World {
   missedWorkToday = 0;
   mealsBoughtToday = 0;
   mealsEatenToday = 0;
-  /** The retail firm Sims visit to buy food; -1 when none is staffed. */
-  shopFirm = -1;
+  /** Entity-level traffic when physicalTraffic is on. */
+  traffic: EntityTraffic | null = null;
+  /** Destination for a stress-mode trip when the Sim has no job. */
+  sStressDest: Int32Array;
+  /** Pending entity of each Sim (-1 when none). */
+  sEntity: Int32Array;
   /** Fuel held by the shops/posts: a car trip consumes one unit. */
   fuelStock = 0;
   fuelPrice = 1;
@@ -510,6 +526,9 @@ export class World {
     this.sNextWake = i32();
     this.sSchoolDays = i32();
     this.sSchoolMissed = i32();
+    this.sHungryDays = i32();
+    this.sStressDest = i32(-1);
+    this.sEntity = i32(-1);
     this.sJob = i32(-1);
     this.sJobSince = i32();
     this.sSalary = f32();
@@ -658,6 +677,8 @@ export class World {
 
     initRoads(this);
     genesis(this);
+    // Entity traffic needs the final road graph, so it is created after genesis.
+    if (cfg.physicalTraffic) this.traffic = new EntityTraffic(this);
     // Population tracking starts after genesis: the requirement is about the
     // simulated city, not the temporary state while the initial stock is built.
     this.minPopulationSeen = this.population;
@@ -1131,16 +1152,42 @@ export class World {
     w.foodProducedToday = 0;
     w.deliveriesToday = 0;
 
-    while (heap.peekTime() < dayEnd) {
-      heap.pop();
-      const t = heap.outT;
-      const ent = heap.outEnt;
-      const code = heap.outCode;
-      const ver = heap.outVer;
-      if (w.sEvVer[ent] !== ver) continue;
-      if (w.alive[ent] === 0) continue;
-      if (code === SEV.DAY) planDay(w, ent, t);
-      else routineEvent(w, ent, t, code);
+    // Interleave the minute-based events with the 1-second physical traffic.
+    // Seconds are only stepped while at least one entity is on the network:
+    // empty stretches jump straight to the next event.
+    let sec = 0;
+    for (;;) {
+      const hasEvent = heap.peekTime() < dayEnd;
+      const traffic = w.traffic;
+      const hasTraffic = traffic !== null && traffic.listCount > 0;
+      if (!hasEvent && !hasTraffic) break;
+      const nextEventSec = hasEvent ? Math.max(0, (heap.peekTime() - dayStart) * 60) : MIN_PER_DAY * 60;
+      if (!hasTraffic) sec = nextEventSec;
+      if (hasTraffic && sec < nextEventSec && sec < MIN_PER_DAY * 60) {
+        traffic!.stepSecond(dayStart, sec);
+        sec++;
+        continue;
+      }
+      if (hasEvent) {
+        heap.pop();
+        const t = heap.outT;
+        const ent = heap.outEnt;
+        const code = heap.outCode;
+        const ver = heap.outVer;
+        if (w.sEvVer[ent] !== ver) continue;
+        if (w.alive[ent] === 0) continue;
+        if (code === SEV.DAY) planDay(w, ent, t);
+        else routineEvent(w, ent, t, code);
+        continue;
+      }
+      // Traffic only, after the last event of the day: keep stepping until the
+      // day ends; the entities persist into the next day.
+      if (hasTraffic && sec < MIN_PER_DAY * 60) {
+        traffic!.stepSecond(dayStart, sec);
+        sec++;
+      } else {
+        break;
+      }
     }
 
     finishDay(w, dayStart);
@@ -1171,9 +1218,14 @@ export class World {
   /** Money received from outside: it comes out of the Global Reserve. */
   receiveExternal(amount: number, kind: 'export' | 'migration'): void {
     if (!(amount > 0)) return;
-    this.globalReserve -= amount;
-    if (kind === 'export') this.exportsTotal += amount;
-    else this.migrationCapital += amount;
+    // The Reserve is the outside balance: it can never go below zero.
+    // Callers cap their flow by the reserve; this is a defensive clamp that
+    // also keeps the total money supply honest.
+    const paid = Math.min(amount, Math.max(0, this.globalReserve));
+    if (paid <= 0) return;
+    this.globalReserve -= paid;
+    if (kind === 'export') this.exportsTotal += paid;
+    else this.migrationCapital += paid;
   }
 
   /**

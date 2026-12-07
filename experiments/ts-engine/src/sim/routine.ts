@@ -4,6 +4,7 @@ import { clamp } from '../core/math.ts';
 import { MIN_PER_DAY, MIN_PER_YEAR, SECTOR, SEV } from './constants.ts';
 import { takeTrip, pickMode, MODE } from './traffic.ts';
 import { deliverFood, foodShops, stockFood, perShopFoodTarget, householdLiquidity } from './economy.ts';
+import { EKIND } from './entities.ts';
 
 /**
  * The working day of one Sim as a chain of independent events.
@@ -128,10 +129,11 @@ export function depart(w: World, i: number, now: number): void {
   const home = w.sHome[i];
   const origin = home >= 0 ? w.oDistrict[home] : w.sPos[i];
   const f = w.sJob[i];
-  const dest = f >= 0 ? w.fDistrict[f] : origin;
+  // A jobless adult in stress mode still travels to a task/shop destination.
+  const dest = f >= 0 ? w.fDistrict[f] : w.sStressDest[i];
   w.sPos[i] = origin;
-  const est = f >= 0 ? w.travelMinutes(origin, dest, now) : -1;
-  if (f < 0 || est < 0) {
+  const est = dest >= 0 ? w.travelMinutes(origin, dest, now) : -1;
+  if (dest < 0 || est < 0) {
     // Cannot reach the workplace: the day is lost, with no pay and no output.
     w.missedWorkToday++;
     w.sTripDest[i] = -1;
@@ -143,6 +145,26 @@ export function depart(w: World, i: number, now: number): void {
   // The fuel is consumed only now, when the trip is really taken; if it ran
   // out since the day was planned, the Sim takes the bus.
   const actualMode = mode === MODE.CAR && !useFuel(w, i) ? MODE.BUS : mode;
+  if (w.cfg.physicalTraffic && w.traffic) {
+    // The trip is an entity: it occupies a lane slot (car) or the sidewalk
+    // (pedestrian). ARRIVE is scheduled by the entity on physical arrival.
+    const kind = actualMode === MODE.CAR ? EKIND.CAR : EKIND.PED;
+    const e = w.traffic.spawnSim(i, origin, dest, kind, SEV.ARRIVE);
+    if (e < 0) {
+      w.missedWorkToday++;
+      w.sTripDest[i] = -1;
+      w.scheduleSim(i, now + 5 * 60, SEV.HOME);
+      return;
+    }
+    payFares(w, i, 1);
+    w.sEntity[i] = e;
+    w.sTripDest[i] = dest;
+    w.sTripDepart[i] = now;
+    w.sTripArrive[i] = now + Math.ceil(est);
+    w.sTripBack[i] = w.sShiftEnd[i];
+    w.sTripMode[i] = actualMode;
+    return;
+  }
   const trip = takeTrip(w, origin, dest, now, actualMode);
   if (trip < 0) {
     w.missedWorkToday++;
@@ -153,9 +175,6 @@ export function depart(w: World, i: number, now: number): void {
   payFares(w, i, 1);
   w.sEnergy[i] = clamp(w.sEnergy[i] - trip * B.COMMUTE_ENERGY_PER_MIN, 0, 100);
   w.sFun[i] = clamp(w.sFun[i] - trip * B.COMMUTE_FUN_PER_MIN, 0, 100);
-  w.sCommute[i] = trip;
-  w.totalCommuteMin += trip;
-  w.commuteSamples++;
   const arriveAt = now + Math.ceil(trip);
   w.sTripDest[i] = dest;
   w.sTripDepart[i] = now;
@@ -169,6 +188,14 @@ export function depart(w: World, i: number, now: number): void {
 /** Physically at the workplace: measure lateness and wait for the shift end. */
 export function arrive(w: World, i: number, now: number): void {
   w.sPos[i] = w.sTripDest[i];
+  // The commute is measured where the trip actually ends (analytic or
+  // physical arrival), never when it is planned.
+  const travelled = w.sTripDepart[i] >= 0 ? now - w.sTripDepart[i] : 0;
+  if (travelled > 0) {
+    w.sCommute[i] = travelled;
+    w.totalCommuteMin += travelled;
+    w.commuteSamples++;
+  }
   w.sLateMin[i] = Math.max(0, Math.min(120, now - w.sShiftStart[i]));
   const end = Math.max(now + 60, w.sShiftEnd[i]);
   w.scheduleSim(i, end, SEV.SHIFT_END);
@@ -348,6 +375,15 @@ export function home(w: World, i: number, now: number): void {
   const homeIdx = w.sHome[i];
   const origin = homeIdx >= 0 ? w.oDistrict[homeIdx] : w.sPos[i];
   const from = w.sPos[i] >= 0 ? w.sPos[i] : origin;
+  if (from !== origin && w.cfg.physicalTraffic && w.traffic) {
+    // The return leg is an entity too; HOME runs again when it arrives.
+    const kind = w.sTripMode[i] === MODE.CAR ? EKIND.CAR : EKIND.PED;
+    const e = w.traffic.spawnSim(i, from, origin, kind, SEV.HOME);
+    if (e >= 0) {
+      w.sEntity[i] = e;
+      return;
+    }
+  }
   if (from !== origin) {
     if (w.travelMinutes(from, origin, now) >= 0) {
       // The return leg uses the same mode as the outgoing one: a car commuter
@@ -365,6 +401,9 @@ export function home(w: World, i: number, now: number): void {
   // The itinerary is kept until the next daily event resets it: the census and
   // diagnostics can still see where the person was during the day.
   w.sFood[i] = clamp(w.sFood[i] + eatFromPantry(w, i, B.MEAL_DINNER), 0, 100);
+  // End of the day: count a hungry day only if the person finishes it hungry,
+  // after dinner - the fair daily metric (the morning event is the low point).
+  if (w.sFood[i] < 30) w.sHungryDays[i]++;
   // The chain always ends by scheduling tomorrow: one Sim has one pending event.
   w.scheduleSim(i, w.sNextWake[i] > now ? w.sNextWake[i] : now + MIN_PER_DAY, SEV.DAY);
 }

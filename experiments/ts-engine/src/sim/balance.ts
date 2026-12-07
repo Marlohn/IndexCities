@@ -21,9 +21,12 @@ export const B = {
   SLEEP_FUN: 0.6,
 
   // ---- activity effects, points ---------------------------------------
-  MEAL_BREAKFAST: 14,
-  MEAL_LUNCH: 24,
-  MEAL_DINNER: 26,
+  // A meal restores 35 points (cap 100): two meals a day keep a person fed,
+  // three give slack. The decay is unchanged, so skipping one meal no longer
+  // means hunger by itself (small local AI decision, pending human review).
+  MEAL_BREAKFAST: 35,
+  MEAL_LUNCH: 35,
+  MEAL_DINNER: 35,
   SHOWER: 38,
   WORK_ENERGY: 10,
   WORK_FUN: 4,

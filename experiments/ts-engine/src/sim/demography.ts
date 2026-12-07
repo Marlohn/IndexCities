@@ -408,7 +408,8 @@ function immigrate(w: World, now: number, vacant: number[]): void {
   // Migrants bring savings from outside the city. The money is held once, by
   // the household; earlier both sCash and hCash received the full amount,
   // doubling the endowment and inflating the money supply on every arrival.
-  const savings = 1_200 + w.rng.float() * 2_400;
+  // External capital cannot exceed the Global Reserve's balance.
+  const savings = Math.min(1_200 + w.rng.float() * 2_400, Math.max(0, w.globalReserve));
   w.sCash[i] = 0;
   w.hCash[h] = savings;
   // They arrive with a couple of days of food, like any household.

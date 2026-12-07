@@ -131,6 +131,7 @@ export function planDay(w: World, i: number, now: number): void {
   const origin = home >= 0 ? w.oDistrict[home] : ((idHash * w.nodeCount) | 0);
   // A day starts where the person lives.
   w.sPos[i] = origin;
+  w.sStressDest[i] = -1;
   w.sTripDest[i] = -1;
   w.sTripDepart[i] = -1;
   w.sTripArrive[i] = -1;
@@ -152,6 +153,13 @@ export function planDay(w: World, i: number, now: number): void {
 
   if (cat === CAT.WORKER && (!weekend || (sector === 0 && dow === 5 && idHash < 0.5))) {
     working = true;
+  }
+  // Stress load (--stress): every adult 18-64 travels twice a day, employed or
+  // not, so a high unemployment rate cannot make the measurement cheaper.
+  const stressTrip = w.cfg.stress && age >= 18 && age < 65 && cat !== CAT.RETIRED;
+  if (!working && stressTrip) {
+    working = true;
+    if (firm < 0) w.sStressDest[i] = (idHash * w.nodeCount) | 0;
   }
   if (cat === CAT.STUDENT && !weekend) school = true;
 

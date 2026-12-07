@@ -390,7 +390,10 @@ export function settleEconomy(w: World): void {
 
   // The city sells to the rest of the country, weighted by sector: industry
   // exports manufactures, services export little, retail mostly serves locals.
-  const exportPool = (marketWorkers * B.EXPORT_PER_WORKER) / 365;
+  // External demand is not infinite (SPEC): the Reserve is the outside
+  // balance, so exports never exceed what it still holds.
+  const exportWanted = (marketWorkers * B.EXPORT_PER_WORKER) / 365;
+  const exportPool = Math.min(exportWanted, Math.max(0, w.globalReserve));
   if (exportPool > 0 && exportWeight > 0) {
     for (let k = 0; k < n; k++) {
       const f = af[k];

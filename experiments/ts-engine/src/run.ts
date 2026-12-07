@@ -23,6 +23,8 @@ interface Args {
   json: boolean;
   id: number;
   fertility: number;
+  physical: boolean;
+  stress: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -37,6 +39,8 @@ function parseArgs(argv: string[]): Args {
     json: false,
     id: -1,
     fertility: 0,
+    physical: false,
+    stress: false,
   };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
@@ -46,6 +50,8 @@ function parseArgs(argv: string[]): Args {
     else if (a === '--seed') args.seed = Number(next());
     else if (a === '--grid') args.grid = Number(next());
     else if (a === '--fertility') args.fertility = Number(next());
+    else if (a === '--physical') args.physical = true;
+    else if (a === '--stress') args.stress = true;
     else if (a === '--id') args.id = Number(next());
     else if (a === '--quiet') args.quiet = true;
     else if (a === '--json') args.json = true;
@@ -133,6 +139,8 @@ function main(): void {
     pop: args.pop,
     ...(args.grid > 0 ? { grid: args.grid } : {}),
     ...(args.fertility > 0 ? { fertilityScale: args.fertility } : {}),
+    physicalTraffic: args.physical,
+    stress: args.stress,
     verbose: !args.quiet,
   });
   // The road network may grow during the run and mutate cfg.grid: the session
@@ -255,3 +263,4 @@ function main(): void {
 }
 
 main();
+
