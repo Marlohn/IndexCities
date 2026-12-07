@@ -3,7 +3,7 @@ import { B } from './balance.ts';
 import { clamp } from '../core/math.ts';
 import { MIN_PER_DAY, MIN_PER_YEAR, SECTOR, SEV } from './constants.ts';
 import { takeTrip, pickMode, MODE } from './traffic.ts';
-import { deliverFood, foodShops, stockFood, perShopFoodTarget } from './economy.ts';
+import { deliverFood, foodShops, stockFood, perShopFoodTarget, householdLiquidity } from './economy.ts';
 
 /**
  * The working day of one Sim as a chain of independent events.
@@ -299,9 +299,17 @@ export function shop(w: World, i: number, now: number): void {
   const price = w.fPrice[shopFirm];
   const cash = h >= 0 ? w.hCash[h] : w.sCash[i];
   const reserve = h >= 0 ? w.hRent[h] : 0;
-  const money = Math.max(0, cash - reserve);
+  // The family's money is one pool: cash above the month's rent, plus the
+  // wallets of its members if the household cash does not cover the purchase.
+  const money = Math.max(0, cash - reserve) + (h >= 0 ? householdLiquidity(w, h) - Math.max(0, cash) : 0);
   const space = h >= 0 ? pantryCapacity(w, h) - w.hPantry[h] : 0;
   const units = Math.floor(Math.min(w.fFood[shopFirm], price > 0 ? money / price : 0, Math.max(0, space)));
+  if (units <= 0) {
+    // Diagnostic only: why did this purchase fail?
+    if (money < price) w.shopFailNoMoney++;
+    else if (w.fFood[shopFirm] < 1) w.shopFailNoStock++;
+    else w.shopFailNoRoute++;
+  }
   if (units > 0 && h >= 0) {
     // Cost of goods sold leaves the shelf value with the goods (average cost).
     const unitCost = w.fFood[shopFirm] > 0 ? w.fStockValue[shopFirm] / w.fFood[shopFirm] : 0;
@@ -310,7 +318,16 @@ export function shop(w: World, i: number, now: number): void {
     w.foodStock -= units;
     w.hPantry[h] += units;
     const cost = units * price;
-    w.hCash[h] -= cost;
+    // Pay from household cash above the reserved rent, then from the members'
+    // wallets: the family's money is one pool.
+    const fromCash = Math.min(Math.max(0, w.hCash[h] - reserve), cost);
+    w.hCash[h] -= fromCash;
+    let rest = cost - fromCash;
+    for (let m = w.hHead[h]; m >= 0 && rest > 0; m = w.sMemNext[m]) {
+      const take = Math.min(Math.max(0, w.sCash[m]), rest);
+      w.sCash[m] -= take;
+      rest -= take;
+    }
     // The sale belongs to the shop that made it: who pays is who receives.
     w.fRevenue[shopFirm] += cost;
     w.fCash[shopFirm] += cost;

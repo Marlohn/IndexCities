@@ -355,6 +355,8 @@ export class World {
   /** Money held outside the city (SPEC: Reserva Global). Every external flow
    * moves money between it and the agents, so the total supply is fixed. */
   globalReserve = 100_000_000;
+  /** Debt of the city to the Global Reserve (municipal loans, SPEC). */
+  municipalDebt = 0;
 
   // ------------------------------------------------------------------- Stats
   yearBirths = 0;
@@ -371,6 +373,8 @@ export class World {
   yearSpend = 0;
   /** Homes bought by households from the municipal stock. */
   homesSold = 0;
+  /** Establishments opened by existing firms (branch expansion). */
+  branchesOpened = 0;
   dayBirths = 0;
   dayDeaths = 0;
   dayMarriages = 0;
@@ -398,6 +402,12 @@ export class World {
   foodImportCost = 0;
   fuelImportCost = 0;
   marketImportCost = 0;
+  /** Demand in each sector that no local firm could serve (diagnostic). */
+  importBySector = new Float32Array(4);
+  /** Failed shopping attempts by cause (diagnostic). */
+  shopFailNoMoney = 0;
+  shopFailNoStock = 0;
+  shopFailNoRoute = 0;
   /** Truck deliveries dispatched today (fleet budget, reset each day). */
   deliveriesToday = 0;
   /** Meals on trucks, not yet in any shop. */
@@ -1164,6 +1174,25 @@ export class World {
     this.globalReserve -= amount;
     if (kind === 'export') this.exportsTotal += amount;
     else this.migrationCapital += amount;
+  }
+
+  /**
+   * The city never holds a fictitious negative balance (SPEC): a treasury
+   * shortfall is a registered loan from the Global Reserve, repaid with a
+   * simple amortisation when the treasury runs a surplus.
+   */
+  settleTreasury(): void {
+    if (this.treasury < 0) {
+      const loan = -this.treasury;
+      this.treasury += loan;
+      this.municipalDebt += loan;
+      this.globalReserve -= loan;
+    } else if (this.municipalDebt > 0 && this.treasury > 5_000_000) {
+      const pay = Math.min(this.municipalDebt, (this.treasury - 5_000_000) * 0.5);
+      this.treasury -= pay;
+      this.municipalDebt -= pay;
+      this.globalReserve += pay;
+    }
   }
 
   /**

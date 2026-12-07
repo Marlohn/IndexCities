@@ -124,7 +124,7 @@ function maybeFoundFirm(w: World, i: number, now: number): void {
   if (w.sCash[i] < 12_000) return;
   if (w.sAmbition[i] < 0.55) return;
   if (w.rng.float() > 0.02) return;
-  const sector = w.rng.int(3);
+  const sector = pickDemandSector(w);
   const district = (w.rng.float() * w.nodeCount) | 0;
   const capital = Math.min(w.sCash[i] * 0.7, 60_000);
   w.sCash[i] -= capital;
@@ -409,6 +409,7 @@ export function settleEconomy(w: World): void {
   // with no active supply, and food no shop sold. It is never left unaccounted.
   w.payExternal(marketSpend - marketCleared, 'import');
   w.marketImportCost += marketSpend - marketCleared;
+  for (let s = 0; s < 4; s++) w.importBySector[s] += spend[s] - rev[s];
   w.receiveExternal(exportPool, 'export');
 
   w.gdpToday = consumer + exportPool;
@@ -539,6 +540,22 @@ export function monthlyFirms(w: World, now: number): void {
         w.payExternal(B.INVEST_PER_JOB, 'capital');
       }
       // Retained earnings stay in the firm (SPEC): no extraordinary dividend.
+      // A firm sitting on more than six months of its own costs opens a new
+      // establishment in the sector with the most unmet local demand (small
+      // local AI decision, pending human review). The establishment pays rent
+      // like any firm; the capital is a transfer from the parent's cash.
+      const sixMonths = payroll * 6;
+      if (w.fCash[f] > sixMonths + 150_000) {
+        const sector = pickDemandSector(w);
+        const capital = Math.min(w.fCash[f] - sixMonths, 150_000);
+        const district = w.fDistrict[f];
+        w.fCash[f] -= capital;
+        const nf = w.allocFirm(sector, district, 3 + w.rng.int(4), capital, w.fFounder[f]);
+        w.fQuality[nf] = Math.max(0.2, w.fQuality[f] * 0.8);
+        w.hist.add(now, EV.FIRM_FOUNDED, w.fFounder[f], sector, capital);
+        w.yearFounded++;
+        w.branchesOpened++;
+      }
     } else {
       w.fLossMonths[f]++;
       // A prolonged infrastructure deficit interrupts operation (SPEC
@@ -618,6 +635,52 @@ function bankruptWithWorkers(w: World, f: number, now: number): void {
  * The SPEC's hybrid price model requires the price to come from real costs,
  * not a fixed number that can leave the whole sector selling below cost.
  */
+/**
+ * Pays `amount` on behalf of a household: first from its cash, then from the
+ * wallets of its adults. Returns how much was actually paid. The family's
+ * money is one pool for its obligations - the audit found hungry Sims holding
+ * R$ 1.5k in a personal wallet that the food purchase never looked at.
+ */
+export function payHousehold(w: World, h: number, amount: number): number {
+  if (h < 0 || amount <= 0) return 0;
+  let rest = amount;
+  const fromCash = Math.min(Math.max(0, w.hCash[h]), rest);
+  w.hCash[h] -= fromCash;
+  rest -= fromCash;
+  for (let m = w.hHead[h]; m >= 0 && rest > 0; m = w.sMemNext[m]) {
+    const take = Math.min(Math.max(0, w.sCash[m]), rest);
+    if (take <= 0) continue;
+    w.sCash[m] -= take;
+    rest -= take;
+  }
+  return amount - rest;
+}
+
+/**
+ * Sector with the largest unmet local demand, drawn with weight: a firm
+ * opening a business should go where customers are actually being lost to
+ * imports, not to a random sector. Diagnostics only feed the weights.
+ */
+export function pickDemandSector(w: World): number {
+  const a = Math.max(0, w.importBySector[0]);
+  const b = Math.max(0, w.importBySector[1]);
+  const c = Math.max(0, w.importBySector[2]);
+  const total = a + b + c;
+  if (total <= 0) return w.rng.int(3);
+  let r = w.rng.float() * total;
+  if ((r -= a) < 0) return 0;
+  if ((r -= b) < 0) return 1;
+  return 2;
+}
+
+/** Money a household can raise: its cash plus the wallets of its members. */
+export function householdLiquidity(w: World, h: number): number {
+  if (h < 0) return 0;
+  let total = Math.max(0, w.hCash[h]);
+  for (let m = w.hHead[h]; m >= 0; m = w.sMemNext[m]) total += Math.max(0, w.sCash[m]);
+  return total;
+}
+
 /**
  * Monthly per-shop pricing and staffing.
  *

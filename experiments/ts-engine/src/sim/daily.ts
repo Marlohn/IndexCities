@@ -28,6 +28,8 @@ export function finishDay(w: World, dayStart: number): void {
   if ((w.day + 1) % 30 === 0) {
     monthly(w, now);
   }
+  // No fictitious treasury balance: a shortfall becomes a registered loan.
+  w.settleTreasury();
 }
 
 function monthly(w: World, now: number): void {

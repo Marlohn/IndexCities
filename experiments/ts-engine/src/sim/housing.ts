@@ -2,6 +2,7 @@ import type { World } from './world.ts';
 import { HOME, MIN_PER_YEAR, MIN_PER_DAY } from './constants.ts';
 import { B } from './balance.ts';
 import { EV } from '../core/hist.ts';
+import { payHousehold, householdLiquidity } from './economy.ts';
 
 /**
  * Housing market.
@@ -181,10 +182,10 @@ export function advanceConstruction(w: World): void {
     // Water and electricity are billed separately, by real consumption
     // (monthlyInfrastructure), so the rent charge is only the rent.
     const due = rent;
-    // No fictitious negative balance (SPEC): the household pays what it has
-    // and the rest becomes real arrears owed to the owner or the city.
-    const paid = Math.min(Math.max(0, cash[h]), due);
-    cash[h] -= paid;
+    // No fictitious negative balance (SPEC): the household pays what it can
+    // raise (cash and its members' wallets) and the rest is real arrears owed
+    // to the owner or the city.
+    const paid = payHousehold(w, h, due);
     if (owner >= 0 && !ownsHome && w.hAlive[owner] === 1) w.hCash[owner] += paid;
     else w.treasury += paid;
     w.hArrears[h] += due - paid;
@@ -196,6 +197,24 @@ export function advanceConstruction(w: World): void {
       w.hArrears[h] -= recover;
       if (owner >= 0 && !ownsHome && w.hAlive[owner] === 1) w.hCash[owner] += recover;
       else w.treasury += recover;
+    }
+
+    // Savings above three months of expenses return to the household economy
+    // (small local AI decision, pending human review): money parked in a
+    // wallet neither consumes nor hires, and the SPEC keeps the money supply
+    // circulating through real agents.
+    const meal = B.PRICE_FOOD * w.priceLevel * w.foodPrice;
+    const monthlyFood = Math.max(1, w.hMembers[h]) * 3 * 30 * meal;
+    const reserve = 3 * (due + monthlyFood);
+    let liquidity = householdLiquidity(w, h);
+    if (liquidity > reserve) {
+      let excess = liquidity - reserve;
+      for (let m2 = w.hHead[h]; m2 >= 0 && excess > 0; m2 = w.sMemNext[m2]) {
+        const take = Math.min(Math.max(0, w.sCash[m2]), excess);
+        w.sCash[m2] -= take;
+        w.hCash[h] += take;
+        excess -= take;
+      }
     }
 
     // Property tax (SPEC: six municipal controls by use and density), charged
@@ -232,8 +251,11 @@ export function advanceConstruction(w: World): void {
       w.treasury -= aid;
     }
 
-    if (w.hArrears[h] > rent * 3) {      // Minors cannot be held responsible for rent: the city keeps them housed
-      // (guardianship) instead of evicting children to the street every month.
+    // An owner is never evicted from their own home for arrears: the tax debt
+    // remains, the property does not move.
+    if (!ownsHome && rent > 0 && w.hArrears[h] > rent * 3) {
+      // Minors cannot be held responsible for rent: the city keeps them
+      // housed (guardianship) instead of evicting children to the street.
       let minorsOnly = true;
       for (let m = w.hHead[h]; m >= 0; m = w.sMemNext[m]) {
         if ((now - w.sBirth[m]) / MIN_PER_YEAR >= 18) minorsOnly = false;
