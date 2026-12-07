@@ -1,0 +1,125 @@
+/**
+ * Min-heap of scheduled events, stored in parallel typed arrays to avoid
+ * allocating one object per event (the simulator pushes tens of millions).
+ *
+ * Events are "lazy": when a Sim reschedules itself the old entry is left in the
+ * heap and invalidated by bumping a per-Sim version stamp. Consumers compare the
+ * popped version with the current one and drop stale entries. This avoids an
+ * indexed heap's bookkeeping on the hot path, which measured faster for the
+ * push-heavy access pattern of this simulation.
+ *
+ * Time unit is one simulated minute (Int32 handles ~4000 years).
+ */
+export class EventHeap {
+  t: Int32Array;
+  ent: Int32Array;
+  code: Uint8Array;
+  ver: Int32Array;
+  size = 0;
+  cap: number;
+
+  // Out-parameters of pop(), avoids allocating a result object per event.
+  outT = 0;
+  outEnt = 0;
+  outCode = 0;
+  outVer = 0;
+
+  constructor(cap = 1 << 14) {
+    this.cap = cap;
+    this.t = new Int32Array(cap);
+    this.ent = new Int32Array(cap);
+    this.code = new Uint8Array(cap);
+    this.ver = new Int32Array(cap);
+  }
+
+  get length(): number {
+    return this.size;
+  }
+
+  private grow(): void {
+    const cap = this.cap * 2;
+    const t = new Int32Array(cap);
+    const ent = new Int32Array(cap);
+    const code = new Uint8Array(cap);
+    const ver = new Int32Array(cap);
+    t.set(this.t);
+    ent.set(this.ent);
+    code.set(this.code);
+    ver.set(this.ver);
+    this.t = t;
+    this.ent = ent;
+    this.code = code;
+    this.ver = ver;
+    this.cap = cap;
+  }
+
+  push(time: number, ent: number, code: number, ver: number): void {
+    if (this.size === this.cap) this.grow();
+    const t = this.t;
+    const e = this.ent;
+    const c = this.code;
+    const v = this.ver;
+    let i = this.size++;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (t[p] <= time) break;
+      t[i] = t[p];
+      e[i] = e[p];
+      c[i] = c[p];
+      v[i] = v[p];
+      i = p;
+    }
+    t[i] = time;
+    e[i] = ent;
+    c[i] = code;
+    v[i] = ver;
+  }
+
+  /** Removes and returns the minimum. Sets outT/outEnt/outCode/outVer. */
+  pop(): boolean {
+    if (this.size === 0) return false;
+    const t = this.t;
+    const e = this.ent;
+    const c = this.code;
+    const v = this.ver;
+    this.outT = t[0];
+    this.outEnt = e[0];
+    this.outCode = c[0];
+    this.outVer = v[0];
+
+    const last = --this.size;
+    if (last === 0) return true;
+
+    const lt = t[last];
+    const le = e[last];
+    const lc = c[last];
+    const lv = v[last];
+
+    let i = 0;
+    const half = last >> 1;
+    while (i < half) {
+      let child = i * 2 + 1;
+      const right = child + 1;
+      if (right < last && t[right] < t[child]) child = right;
+      if (t[child] >= lt) break;
+      t[i] = t[child];
+      e[i] = e[child];
+      c[i] = c[child];
+      v[i] = v[child];
+      i = child;
+    }
+    t[i] = lt;
+    e[i] = le;
+    c[i] = lc;
+    v[i] = lv;
+    return true;
+  }
+
+  peekTime(): number {
+    return this.size > 0 ? this.t[0] : 0x7fffffff;
+  }
+
+  clear(): void {
+    this.size = 0;
+  }
+}
