@@ -25,6 +25,8 @@ export interface ProtoOptions {
   /** Seconds of the day simulated at full 1 s resolution (peaks). */
   amStart: number;
   amEnd: number;
+  /** Parking spots per block (finite, calibration). */
+  parkSpots?: number;
   pmStart: number;
   pmEnd: number;
 }
@@ -60,6 +62,7 @@ export interface DayStats {
   peakCars: number;
   peakWalkers: number;
   longestQueue: number;
+  longestPedQueue: number;
   carTripsDone: number;
   carTripsUnfinished: number;
   walkTripsDone: number;
@@ -240,15 +243,11 @@ export class ProtoTraffic {
    */
   runDay(): DayStats {
     const w = this;
-    // A new day starts on a clean network: last night's leftovers were already
-    // reported as unfinished trips, and the second-of-day clock restarts.
-    w.laneSlots.fill(0);
-    w.carActive.fill(0);
-    w.pedActive.fill(0);
-    w.carPark.fill(-1);
-    w.parking.fill(0);
-    w.carListCount = 0;
-    w.pedListCount = 0;
+    // Entities persist across days: a car in a queue stays in the queue and a
+    // parked car stays parked. The clock is absolute (day * 86400 + second)
+    // so a trip started yesterday still has a positive duration today.
+    const dayStart = w.dayIndex * 86400;
+    w.dayIndex++;
     const { amStart, amEnd, pmStart, pmEnd, cars, walkers } = w.opts;
     const rng = w.rng;
     // Two legs per car (AM out, PM back) and per walker.
@@ -272,6 +271,7 @@ export class ProtoTraffic {
       peakCars: 0,
       peakWalkers: 0,
       longestQueue: 0,
+      longestPedQueue: 0,
       carTripsDone: 0,
       carTripsUnfinished: 0,
       walkTripsDone: 0,
@@ -316,7 +316,7 @@ export class ProtoTraffic {
       }
       w.laneSlots[lane0 * CAP + s0] = 1;
       w.carSlot[k] = s0;
-      w.carStart[k] = t;
+      w.carStart[k] = dayStart + t;
       w.carList[w.carListCount++] = k;
       carLeg[k] = carLeg[k] === 0 ? 1 : 0;
     };
@@ -335,7 +335,7 @@ export class ProtoTraffic {
       w.pedIdx[k] = 0;
       w.pedProgress[k] = 0;
       w.pedNode[k] = o;
-      w.pedStart[k] = t;
+      w.pedStart[k] = dayStart + t;
       w.pedList[w.pedListCount++] = k;
     };
 
@@ -362,12 +362,15 @@ export class ProtoTraffic {
         while (pi < sortedPed.length && sortedPed[pi][0] === t) departPed(sortedPed[pi++][1], t);
         while (pbi < sortedPedBack.length && sortedPedBack[pbi][0] === t) departPed(sortedPedBack[pbi++][1], t);
         if (w.carListCount === 0 && w.pedListCount === 0) continue;
+        w.simClock = t;
+        w.absClock = dayStart + t;
         w.stepSecond(t);
         stats.steps++;
         stats.busySteps++;
         if (w.carListCount > stats.peakCars) stats.peakCars = w.carListCount;
         if (w.pedListCount > stats.peakWalkers) stats.peakWalkers = w.pedListCount;
         if (w.lastQueue > stats.longestQueue) stats.longestQueue = w.lastQueue;
+        if (w.lastPedQueue > stats.longestPedQueue) stats.longestPedQueue = w.lastPedQueue;
       }
       stats.simulatedSeconds += to - from;
     }
@@ -384,6 +387,7 @@ export class ProtoTraffic {
   }
 
   lastQueue = 0;
+  lastPedQueue = 0;
   /** When true, no street is passable (works, blockade, test). */
   closed = false;
   /** Trip accumulators for the current day. */
@@ -399,11 +403,13 @@ export class ProtoTraffic {
     if (w.closed) {
       // A closed city: nobody advances, trips pile up as unfinished.
       w.lastQueue = w.carListCount;
+      w.lastPedQueue = w.pedListCount;
       return;
     }
     const slots = w.laneSlots;
     const pool = w.routePool;
-    let queue = 0;
+    let queueCars = 0;
+    let queuePeds = 0;
 
     // --- cars -------------------------------------------------------------
     for (let k = 0; k < w.carListCount; ) {
@@ -439,20 +445,20 @@ export class ProtoTraffic {
       } else {
         // End of the route: park if there is a spot, else keep looking.
         const dest = w.laneTo[lane];
-        if (w.parking[dest] < PARK_SPOTS) {
+        if (w.parking[dest] < (w.opts.parkSpots ?? PARK_SPOTS)) {
           w.parking[dest]++;
           slots[here] = 0;
           w.carActive[c] = 0;
           w.carEnd[c] = t;
           w.carPark[c] = dest;
           w.tripsCarDone++;
-          w.timeCar += t - w.carStart[c];
+          w.timeCar += w.absClock - w.carStart[c];
           w.carListCount--;
           w.carList[k] = w.carList[w.carListCount];
           continue;
         }
       }
-      if (!moved) queue++;
+      if (!moved) queueCars++;
       k++;
     }
 
@@ -468,7 +474,7 @@ export class ProtoTraffic {
       const node = w.pedNode[p];
       // Crossing: only on the walk signal parallel to the street being walked.
       if (w.pedProgress[p] === 0 && !w.green(node, lane)) {
-        queue++;
+        queuePeds++;
         k++;
         continue;
       }
@@ -481,7 +487,7 @@ export class ProtoTraffic {
           w.pedActive[p] = 0;
           w.pedEnd[p] = t;
           w.tripsWalkDone++;
-          w.timeWalk += t - w.pedStart[p];
+          w.timeWalk += w.absClock - w.pedStart[p];
           w.pedListCount--;
           w.pedList[k] = w.pedList[w.pedListCount];
           continue;
@@ -489,7 +495,8 @@ export class ProtoTraffic {
       }
       k++;
     }
-    w.lastQueue = queue;
+    w.lastQueue = queueCars;
+    w.lastPedQueue = queuePeds;
   }
 
   /** Green for a lane entering `node`: NS or EW by the lane's orientation. */
@@ -502,6 +509,9 @@ export class ProtoTraffic {
 
   /** Clock of the step being processed (seconds of the day). */
   simClock = 0;
+  /** Absolute second since the start of the run (days included). */
+  absClock = 0;
+  dayIndex = 0;
 
   /** Deterministic fingerprint of the entity state (for the determinism test). */
   stateHash(): number {
