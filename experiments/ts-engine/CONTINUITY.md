@@ -127,11 +127,18 @@ escala provam o núcleo, não o jogo completo.
   fórmula): desemprego **40,1%**, empresas 315 — loja com poucas vendas tem custo
   unitário alto, sobe o preço, perde clientes e entra em espiral. Conflito medido
   entre a regra por loja e a estabilidade do setor; aguardando decisão.
-- **Decisão local de IA (PENDENTE DE REVISÃO HUMANA)**: margem comercial de 25%
-  no preço da refeição, igual para todas as lojas no início, e o frete de
-  R$ 0,20 por refeição. A equipe da loja segue a venda real (1 trabalhador por
-  400 refeições/mês, mínimo 1). O supervisor aprovou esta direção em 06/12/2026,
-  mas a margem concreta é escolha desta implementação e precisa de revisão.
+- **Decisão local de IA (PENDENTE DE REVISÃO HUMANA)**: margem comercial de
+  **200%** sobre (aquisição + frete) e equipe de **1 trabalhador por 600
+  refeições/mês** (mínimo 1). Referência do supervisor (06/12/2026): num
+  restaurante a comida custa ~30–35% do preço de venda; um atendente serve ~25
+  refeições/dia (~600/mês); o salário médio vale ~50–70 refeições, contra ~207
+  hoje (1.865 ÷ 9). Continua um parâmetro por loja, literal à SPEC.
+- **Custo de estoque (correção autorizada 06/12)**: o preço usa o custo médio
+  ponderado da prateleira `(valor + compra × preço pago) ÷ (quantidade + compra)`,
+  não mais caixa do mês ÷ vendas do mês (que inflava o custo para R$ 35/refeição).
+  Resultado em 5 anos/s7: refeição R$ 9,67 (de R$ 106,51), comida 27% dos
+  salários (de 303%), mas **fome 78,1%** e desemprego 60,5% - o problema agora
+  é de renda, não da loja. Aguardando decisão.
 
 ## Próxima ação técnica concreta
 

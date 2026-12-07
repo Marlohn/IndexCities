@@ -101,9 +101,14 @@ export const B = {
   FOOD_IMPORT_PRICE: 4,
   /** Freight per meal and commercial margin in the shop's sale price. */
   FOOD_FREIGHT: 0.2,
-  RETAIL_MARGIN: 0.25,
-  /** Meals sold per shop worker per month: staffing follows this. */
-  SHOP_SALES_PER_WORKER: 400,
+  RETAIL_MARGIN: 2.0,
+  /** Meals sold per shop worker per month: staffing follows this. Derived
+   * from the official census (540 meals/day for 108 employees = 5/day), a
+   * local AI decision pending human review, not a number from our own output.
+   * Revised by the supervisor to 600 on 06/12 (a server handles ~25 meals a
+   * day), so a salary is worth ~50-70 meals, as in a real restaurant where
+   * food is 30-35% of the sale price. */
+  SHOP_SALES_PER_WORKER: 600,
   /** Warehouse cap of one producer, in meals. */
   FOOD_FIRM_CAP: 20_000,
   /** Fuel per car trip, price paid by the driver and import price. */

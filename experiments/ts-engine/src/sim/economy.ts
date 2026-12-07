@@ -143,6 +143,17 @@ export function foodPriceFor(stock: number, cap: number, current: number): numbe
 }
 
 /**
+ * Weighted average unit cost after a purchase (standard inventory
+ * accounting): (value + bought × paid) / (qty + bought). Buying at the
+ * current average leaves it unchanged, and the order of purchases does not
+ * matter - both properties are tested.
+ */
+export function weightedUnitCost(value: number, qty: number, bought: number, paid: number): number {
+  const total = qty + bought;
+  return total > 0 ? (value + bought * paid) / total : 0;
+}
+
+/**
  * Moves shipments whose truck trip has completed into the shops' stock.
  * Goods only change hands after the transport, never at dispatch time.
  */
@@ -154,14 +165,19 @@ export function deliverFood(w: World, now: number): void {
       // city-wide pool: a shop that paid is the shop that receives.
       const shop = w.shipShop[s];
       if (shop >= 0 && w.fAlive[shop] === 1) {
-        w.fFood[shop] += w.shipUnits[s];
-        w.foodStock += w.shipUnits[s];
-        w.fIncoming[shop] = Math.max(0, w.fIncoming[shop] - w.shipUnits[s]);
+        const units = w.shipUnits[s];
+        const paid = w.shipPrice[s] + B.FOOD_FREIGHT;
+        const avg = weightedUnitCost(w.fStockValue[shop], w.fFood[shop], units, paid);
+        w.fFood[shop] += units;
+        w.fStockValue[shop] = avg * w.fFood[shop];
+        w.foodStock += units;
+        w.fIncoming[shop] = Math.max(0, w.fIncoming[shop] - units);
       }
       w.shipCount--;
       w.shipUnits[s] = w.shipUnits[w.shipCount];
       w.shipArrive[s] = w.shipArrive[w.shipCount];
       w.shipShop[s] = w.shipShop[w.shipCount];
+      w.shipPrice[s] = w.shipPrice[w.shipCount];
     } else {
       inTransit += w.shipUnits[s];
       s++;
@@ -238,6 +254,7 @@ export function stockFood(w: World, now: number, perShopTarget: number): void {
       w.shipUnits[w.shipCount] = units;
       w.shipArrive[w.shipCount] = now + Math.ceil(trip);
       w.shipShop[w.shipCount] = shop;
+      w.shipPrice[w.shipCount] = B.FOOD_WHOLESALE;
       w.shipCount++;
       w.fIncoming[shop] += units;
       // Wholesale payment: a transfer between firms, never new money.
@@ -256,9 +273,11 @@ export function stockFood(w: World, now: number, perShopTarget: number): void {
     w.fCash[shop] -= cost;
     w.fPurchases[shop] += cost;
     w.payExternal(cost, 'import');
+    w.foodImportCost += cost;
     w.shipUnits[w.shipCount] = need;
     w.shipArrive[w.shipCount] = now + Math.ceil(trip);
     w.shipShop[w.shipCount] = shop;
+    w.shipPrice[w.shipCount] = B.FOOD_IMPORT_PRICE;
     w.shipCount++;
     w.fIncoming[shop] += need;
   }
@@ -363,6 +382,7 @@ export function settleEconomy(w: World): void {
     }
     w.fuelStock += need;
     w.payExternal(cost, 'import');
+    w.fuelImportCost += cost;
   }
   w.fuelSpendToday = 0;
   w.fuelPrice = 1 + Math.min(1, Math.max(0, 1 - w.fuelStock / fuelTarget));
@@ -388,6 +408,7 @@ export function settleEconomy(w: World): void {
   // is an import - including the intentional import share, demand in a sector
   // with no active supply, and food no shop sold. It is never left unaccounted.
   w.payExternal(marketSpend - marketCleared, 'import');
+  w.marketImportCost += marketSpend - marketCleared;
   w.receiveExternal(exportPool, 'export');
 
   w.gdpToday = consumer + exportPool;
@@ -614,10 +635,15 @@ export function monthlyFoodPrice(w: World, now: number): void {
   for (let k = 0; k < w.aliveFirmCount; k++) {
     const f = af[k];
     if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
+    // Price from the weighted average cost of the shelf (standard inventory
+    // accounting), never from this month's cash over this month's sales: a
+    // shop that stocks up would otherwise look impossibly expensive.
+    if (w.fFood[f] > 0) {
+      const unit = w.fStockValue[f] / w.fFood[f];
+      w.fPrice[f] = unit * (1 + B.RETAIL_MARGIN);
+    }
     const sold = w.fMealsSold[f];
     if (sold > 0) {
-      const acquisition = w.fPurchases[f] / sold;
-      w.fPrice[f] = (acquisition + B.FOOD_FREIGHT) * (1 + B.RETAIL_MARGIN);
       const target = Math.max(1, Math.round(sold / B.SHOP_SALES_PER_WORKER));
       w.fPositions[f] = target;
       while (w.fWorkers[f] > target) {

@@ -237,6 +237,9 @@ export class World {
   fSold: Float32Array;
   /** Goods already on a truck to this shop: not on the shelf yet, but ordered. */
   fIncoming: Float32Array;
+  /** Monetary value of the shelf: the weighted average cost is the basis of
+   * the shop's price (standard inventory accounting). */
+  fStockValue: Float32Array;
   /** This shop's own sale price per meal and meals sold this month. */
   fPrice: Float32Array;
   fMealsSold: Float32Array;
@@ -329,6 +332,8 @@ export class World {
   shipArrive = new Int32Array(256);
   /** Shop that receives each shipment (the goods belong to a specific store). */
   shipShop = new Int32Array(256);
+  /** Unit price paid for each shipment (wholesale or import). */
+  shipPrice = new Float32Array(256);
   shipCount = 0;
   /** Staffed shops of the day, for O(1) choices by Sims. */
   shopList = new Int32Array(512);
@@ -389,6 +394,10 @@ export class World {
   fuelPrice = 1;
   /** Money households spent on fuel today (retail revenue). */
   fuelSpendToday = 0;
+  /** Import cost by item, for diagnosis: where the money leaves the city. */
+  foodImportCost = 0;
+  fuelImportCost = 0;
+  marketImportCost = 0;
   /** Truck deliveries dispatched today (fleet budget, reset each day). */
   deliveriesToday = 0;
   /** Meals on trucks, not yet in any shop. */
@@ -587,6 +596,7 @@ export class World {
     this.fSold = f32a();
     this.fIncoming = f32a();
     this.fPrice = f32a();
+    this.fStockValue = f32a();
     this.fMealsSold = f32a();
     this.fPurchases = f32a();
     this.fRevenue = f32a();
@@ -846,6 +856,7 @@ export class World {
     w.fSold[f] = 0;
     w.fIncoming[f] = 0;
     w.fPrice[f] = 6;
+    w.fStockValue[f] = 0;
     w.fMealsSold[f] = 0;
     w.fPurchases[f] = 0;
     w.fRevenue[f] = 0;

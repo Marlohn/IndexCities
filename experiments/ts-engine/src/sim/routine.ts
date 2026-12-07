@@ -303,7 +303,10 @@ export function shop(w: World, i: number, now: number): void {
   const space = h >= 0 ? pantryCapacity(w, h) - w.hPantry[h] : 0;
   const units = Math.floor(Math.min(w.fFood[shopFirm], price > 0 ? money / price : 0, Math.max(0, space)));
   if (units > 0 && h >= 0) {
+    // Cost of goods sold leaves the shelf value with the goods (average cost).
+    const unitCost = w.fFood[shopFirm] > 0 ? w.fStockValue[shopFirm] / w.fFood[shopFirm] : 0;
     w.fFood[shopFirm] -= units;
+    w.fStockValue[shopFirm] = Math.max(0, w.fStockValue[shopFirm] - units * unitCost);
     w.foodStock -= units;
     w.hPantry[h] += units;
     const cost = units * price;
