@@ -99,6 +99,11 @@ export const B = {
   FOOD_WHOLESALE: 3,
   /** Import price per meal when the local chain cannot deliver. */
   FOOD_IMPORT_PRICE: 4,
+  /** Freight per meal and commercial margin in the shop's sale price. */
+  FOOD_FREIGHT: 0.2,
+  RETAIL_MARGIN: 0.25,
+  /** Meals sold per shop worker per month: staffing follows this. */
+  SHOP_SALES_PER_WORKER: 400,
   /** Warehouse cap of one producer, in meals. */
   FOOD_FIRM_CAP: 20_000,
   /** Fuel per car trip, price paid by the driver and import price. */

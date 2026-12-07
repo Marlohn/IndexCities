@@ -3,6 +3,20 @@
 Registro compacto para retomada sem depender de conversas anteriores.
 Atualizado a cada ciclo validado.
 
+## Enquadramento (correções do supervisor, 06/12/2026)
+
+- **Arquitetura do experimento decidida pelo supervisor Claude por delegação do Marlohn em 06/12/2026.**
+- **"80 anos em 6 h" NÃO é requisito.** A SPEC trata a duração como referência
+  de medição. A meta do Marlohn, nas palavras dele: **"meus planos são no mínimo
+  10 mil"** (10 mil Sims vivos).
+- **Desempenho não pode depender de SIMs parados ou de pouco trânsito** (SPEC).
+  Este motor ainda não tem veículos nem pedestres como entidades: os tempos
+  medidos **não provam** a meta de desempenho e não devem ser apresentados como
+  prova.
+- **Decisão do Marlohn (06/12):** este experimento é **mais uma de várias**
+  tentativas (as outras são as PRs 52, 55, 57, 58 e 60), **não o caminho
+  escolhido**.
+
 ## Último estado validado
 
 - Branch: `experiment/ts-simulation-engine` (`experiments/ts-engine`).
@@ -106,6 +120,18 @@ escala provam o núcleo, não o jogo completo.
   mínimo 10.100, cofre positivo, mas **desemprego 31%** porque há só ~20 vagas
   abertas para 2.369 adultos desempregados: as empresas criam menos vagas
   quando perdem lucratividade. Calibração econômica em aberto.
+- **Preço da refeição (ciclo atual)**: causa isolada: as lojas vendiam abaixo do
+  custo. Tentativa 1 (preço único da cidade, custo = salários + compras + aluguel,
+  margem 10%): 5 anos/semente 7 → desemprego **0,6%**, empresas 441. Mas viola a
+  regra de preço POR LOJA (SPEC economia:119). Tentativa 2 (preço por loja, mesma
+  fórmula): desemprego **40,1%**, empresas 315 — loja com poucas vendas tem custo
+  unitário alto, sobe o preço, perde clientes e entra em espiral. Conflito medido
+  entre a regra por loja e a estabilidade do setor; aguardando decisão.
+- **Decisão local de IA (PENDENTE DE REVISÃO HUMANA)**: margem comercial de 25%
+  no preço da refeição, igual para todas as lojas no início, e o frete de
+  R$ 0,20 por refeição. A equipe da loja segue a venda real (1 trabalhador por
+  400 refeições/mês, mínimo 1). O supervisor aprovou esta direção em 06/12/2026,
+  mas a margem concreta é escolha desta implementação e precisa de revisão.
 
 ## Próxima ação técnica concreta
 

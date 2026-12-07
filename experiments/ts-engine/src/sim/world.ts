@@ -237,6 +237,9 @@ export class World {
   fSold: Float32Array;
   /** Goods already on a truck to this shop: not on the shelf yet, but ordered. */
   fIncoming: Float32Array;
+  /** This shop's own sale price per meal and meals sold this month. */
+  fPrice: Float32Array;
+  fMealsSold: Float32Array;
   /** Purchases paid this month (wholesale, imports): real outflow that must
    * count against profit, not only against cash. */
   fPurchases: Float32Array;
@@ -583,6 +586,8 @@ export class World {
     this.fFood = f32a();
     this.fSold = f32a();
     this.fIncoming = f32a();
+    this.fPrice = f32a();
+    this.fMealsSold = f32a();
     this.fPurchases = f32a();
     this.fRevenue = f32a();
     this.fCost = f32a();
@@ -840,6 +845,8 @@ export class World {
     w.fFood[f] = 0;
     w.fSold[f] = 0;
     w.fIncoming[f] = 0;
+    w.fPrice[f] = 6;
+    w.fMealsSold[f] = 0;
     w.fPurchases[f] = 0;
     w.fRevenue[f] = 0;
     w.fCost[f] = 0;

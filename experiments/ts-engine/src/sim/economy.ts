@@ -433,6 +433,8 @@ export function monthlyFirms(w: World, now: number): void {
   const n = w.aliveFirmCount;
   const af = w.aliveFirms;
   const toFree: number[] = [];
+  // Price from last month's real costs, before the per-firm pass resets them.
+  monthlyFoodPrice(w, now);
 
   for (let k = 0; k < n; k++) {
     const f = af[k];
@@ -587,6 +589,45 @@ function bankruptWithWorkers(w: World, f: number, now: number): void {
   w.freeFirm(f);
   w.yearBankrupt++;
   w.dayBankrupt++;
+}
+
+/**
+ * Monthly update of the meal price from the shops' real costs: acquisition
+ * (wholesale + imports), payroll and rent per meal sold, plus a simple margin.
+ * The SPEC's hybrid price model requires the price to come from real costs,
+ * not a fixed number that can leave the whole sector selling below cost.
+ */
+/**
+ * Monthly per-shop pricing and staffing.
+ *
+ * Price (SPEC economia:119): acquisition cost actually paid by the shop plus
+ * freight, times a simple commercial margin. Wages are NOT in the unit price:
+ * a shop with few sales does not raise prices, it shrinks its staff.
+ *
+ * Staffing follows real sales: positions = meals sold / sales per worker
+ * (at least one). Surplus workers are laid off; vacancies are then filled by
+ * the normal search. A shop that keeps losing money still goes bankrupt
+ * through the existing mechanism.
+ */
+export function monthlyFoodPrice(w: World, now: number): void {
+  const af = w.aliveFirms;
+  for (let k = 0; k < w.aliveFirmCount; k++) {
+    const f = af[k];
+    if (w.fAlive[f] === 0 || w.fSector[f] !== SECTOR.RETAIL) continue;
+    const sold = w.fMealsSold[f];
+    if (sold > 0) {
+      const acquisition = w.fPurchases[f] / sold;
+      w.fPrice[f] = (acquisition + B.FOOD_FREIGHT) * (1 + B.RETAIL_MARGIN);
+      const target = Math.max(1, Math.round(sold / B.SHOP_SALES_PER_WORKER));
+      w.fPositions[f] = target;
+      while (w.fWorkers[f] > target) {
+        const worker = w.fWorkerHead[f];
+        if (worker < 0) break;
+        fire(w, worker, now);
+      }
+    }
+    w.fMealsSold[f] = 0;
+  }
 }
 
 /** Monthly skill growth and wage drift for the whole living population. */

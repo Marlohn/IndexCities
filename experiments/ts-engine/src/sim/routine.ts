@@ -25,9 +25,15 @@ import { deliverFood, foodShops, stockFood, perShopFoodTarget } from './economy.
  * itinerary recorded here, without processing every second.
  */
 
-/** Meal price in the city's food market. */
+/** Reference meal price: the cheapest shop price, used for planning only. The
+ * price actually paid is the chosen shop's own price (see shop()). */
 export function mealPrice(w: World): number {
-  return B.PRICE_FOOD * w.priceLevel * w.foodPrice;
+  let min = Infinity;
+  for (let s = 0; s < w.shopListCount; s++) {
+    const p = w.fPrice[w.shopList[s]];
+    if (p > 0 && p < min) min = p;
+  }
+  return Number.isFinite(min) ? min : w.priceLevel * 6;
 }
 
 /**
@@ -259,7 +265,8 @@ export function shop(w: World, i: number, now: number): void {
     if (w.fAlive[f] === 0) continue;
     const d = w.fDistrict[f];
     const dist = Math.abs((d % G) - hx) + Math.abs(((d / G) | 0) - hy);
-    const score = (w.fFood[f] > 0 ? 100 : 0) - dist;
+    // Customers weigh availability, distance and this shop's own price.
+    const score = (w.fFood[f] > 0 ? 100 : 0) - dist - w.fPrice[f] * 3;
     if (score > bestScore) {
       bestScore = score;
       shopFirm = f;
@@ -286,9 +293,10 @@ export function shop(w: World, i: number, now: number): void {
     return;
   }
   const arriveShop = now + Math.ceil(t1);
-  // Buy from THIS shop's shelf: what it has, what the household can pay and
-  // what the pantry can hold. The month's rent is reserved.
-  const price = mealPrice(w);
+  // Buy from THIS shop's shelf at THIS shop's price: what it has, what the
+  // household can pay and what the pantry can hold. The month's rent is
+  // reserved.
+  const price = w.fPrice[shopFirm];
   const cash = h >= 0 ? w.hCash[h] : w.sCash[i];
   const reserve = h >= 0 ? w.hRent[h] : 0;
   const money = Math.max(0, cash - reserve);
@@ -303,6 +311,7 @@ export function shop(w: World, i: number, now: number): void {
     // The sale belongs to the shop that made it: who pays is who receives.
     w.fRevenue[shopFirm] += cost;
     w.fCash[shopFirm] += cost;
+    w.fMealsSold[shopFirm] += units;
     w.mealsBoughtToday += units;
   }
   const t2 = takeTrip(w, shopDist, origin, arriveShop, mode);
