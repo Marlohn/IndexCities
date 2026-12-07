@@ -336,6 +336,8 @@ export class World {
   hourHook: (() => void) | null = null;
   /** Absolute second of the last stepped traffic step (for entity stamps). */
   stepClockAbs = 0;
+  /** Current second of the day loop (absolute minutes * 60 + sec). */
+  loopSecAbs = 0;
   /** Diagnostic event guard: aborts a day that processes too many events and
    * dumps the most repeated (Sim, code, minute). 0 disables it. */
   eventGuard = 0;
@@ -1207,6 +1209,7 @@ export class World {
     if (w.traffic) w.traffic.beginDay(dayStart);
     let sec = 0;
     for (;;) {
+      w.loopSecAbs = dayStart * 60 + sec;
       const hasEvent = heap.peekTime() < dayEnd;
       const traffic = w.traffic;
       const cars = traffic !== null && traffic.carListCount > 0;

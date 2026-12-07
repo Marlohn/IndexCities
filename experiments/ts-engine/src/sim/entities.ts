@@ -83,6 +83,8 @@ export class EntityTraffic {
   nextBucket = 0;
   lastAbs = 0;
   lastDayStart = -1;
+  /** Last second whose bucket was fully processed. */
+  processedThrough = -1;
   /** Total active entities (compatibility for the tests). */
   get listCount(): number {
     return this.carListCount + this.pedListCount;
@@ -324,8 +326,8 @@ export class EntityTraffic {
         // First light check in the very second of the spawn (rule a). The
         // event ran before that second was stepped, so the last stepped
         // second is one behind: the wake goes to stepClockAbs + 1.
-        this.wakeAt[k] = w.stepClockAbs + 1;
-        this.insertBucket(k, w.stepClockAbs + 1 - this.lastDayStart);
+        this.wakeAt[k] = w.loopSecAbs;
+        this.insertBucket(k, w.loopSecAbs - this.lastDayStart);
       }
     }
     this.spawned++;
@@ -503,6 +505,7 @@ export class EntityTraffic {
         this.processPed(e, dayStart, sec);
         e = nx;
       }
+      this.processedThrough = sec;
       while (this.nextBucket < 86400 && this.bucketHead[this.nextBucket] < 0) this.nextBucket++;
     }
     if (this.listCount > this.peakActive) this.peakActive = this.listCount;
@@ -636,6 +639,7 @@ export class EntityTraffic {
   private rebuildDay(dayStart: number, sec: number): void {
     if (this.lastDayStart === dayStart) return;
     this.lastDayStart = dayStart;
+    this.processedThrough = -1;
     this.bucketHead.fill(-1);
     this.bucketTail.fill(-1);
     this.inBucket.fill(0);
@@ -648,6 +652,10 @@ export class EntityTraffic {
   }
 
   private insertBucket(e: number, b: number): void {
+    // A wake in an already processed second would be silently lost: fail loud.
+    if (b <= this.processedThrough) {
+      throw new Error(`wake in a past second: bucket ${b}, processed through ${this.processedThrough}`);
+    }
     if (b < 0 || b >= 86400) return;
     this.inBucket[e] = 1;
     // Append at the tail: FIFO keeps the insertion order (rule e).
