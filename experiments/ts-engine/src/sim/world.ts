@@ -32,6 +32,8 @@ export interface Config {
   physicalTraffic: boolean;
   /** Stress load: every adult 18-64 travels twice a day, employed or not. */
   stress: boolean;
+  /** Diagnostic: suppresses shopping trips to isolate their traffic. */
+  noShop?: boolean;
   /** Annual property-tax rates, the six municipal controls of the SPEC:
    * residential, commercial and industrial, each low/high density. */
   taxResLow: number;
@@ -218,6 +220,8 @@ export class World {
   oPrice: Float32Array;
   /** Owning household, or -1 when the home is municipal. */
   oOwner: Int32Array;
+  /** Private garage of each unit: 1 occupied, 0 free (ownership, not shared). */
+  oGarage: Int32Array;
   /** Next home owned by the same household (intrusive list). */
   oOwnerNext: Int32Array;
   oBuilt: Int32Array;
@@ -409,6 +413,12 @@ export class World {
   sStressDest: Int32Array;
   /** Pending entity of each Sim (-1 when none). */
   sEntity: Int32Array;
+  /** Departure retries after waiting in the garage. */
+  sDepartTries: Int32Array;
+  /** Absolute minute when the entity physically arrived (diagnostic). */
+  sArriveMinute: Int32Array;
+  arriveDelaySum = 0;
+  arriveDelayN = 0;
   /** Fuel held by the shops/posts: a car trip consumes one unit. */
   fuelStock = 0;
   fuelPrice = 1;
@@ -529,6 +539,8 @@ export class World {
     this.sHungryDays = i32();
     this.sStressDest = i32(-1);
     this.sEntity = i32(-1);
+    this.sDepartTries = i32();
+    this.sArriveMinute = i32(-1);
     this.sJob = i32(-1);
     this.sJobSince = i32();
     this.sSalary = f32();
@@ -608,6 +620,7 @@ export class World {
     this.oDistrict = o32();
     this.oPrice = new Float32Array(O);
     this.oOwner = o32(-1);
+    this.oGarage = o32();
     this.oOwnerNext = o32(-1);
     this.oBuilt = o32();
     this.oFreeNext = o32(-1);

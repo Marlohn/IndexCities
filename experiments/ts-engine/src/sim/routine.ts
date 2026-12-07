@@ -149,13 +149,24 @@ export function depart(w: World, i: number, now: number): void {
     // The trip is an entity: it occupies a lane slot (car) or the sidewalk
     // (pedestrian). ARRIVE is scheduled by the entity on physical arrival.
     const kind = actualMode === MODE.CAR ? EKIND.CAR : EKIND.PED;
-    const e = w.traffic.spawnSim(i, origin, dest, kind, SEV.ARRIVE);
+    const homeIdx = w.sHome[i];
+    const e = w.traffic.spawnSim(i, origin, dest, kind, SEV.ARRIVE, now * 60);
+    if (e === -2) {
+      // The street in front is full: the car waits inside its own garage
+      // instead of appearing in the lane (SPEC: vehicles leave garages first).
+      if (w.sDepartTries[i]++ < 6) {
+        w.scheduleSim(i, now + 10, SEV.DEPART);
+        return;
+      }
+    }
     if (e < 0) {
       w.missedWorkToday++;
       w.sTripDest[i] = -1;
       w.scheduleSim(i, now + 5 * 60, SEV.HOME);
       return;
     }
+    // The car is now on the street: its private garage spot is free.
+    if (homeIdx >= 0) w.oGarage[homeIdx] = 0;
     payFares(w, i, 1);
     w.sEntity[i] = e;
     w.sTripDest[i] = dest;
@@ -188,6 +199,11 @@ export function depart(w: World, i: number, now: number): void {
 /** Physically at the workplace: measure lateness and wait for the shift end. */
 export function arrive(w: World, i: number, now: number): void {
   w.sPos[i] = w.sTripDest[i];
+  if (w.sArriveMinute[i] >= 0) {
+    w.arriveDelaySum += now - w.sArriveMinute[i];
+    w.arriveDelayN++;
+
+  }
   // The commute is measured where the trip actually ends (analytic or
   // physical arrival), never when it is planned.
   const travelled = w.sTripDepart[i] >= 0 ? now - w.sTripDepart[i] : 0;
@@ -256,7 +272,7 @@ export function shiftEnd(w: World, i: number, now: number): void {
 
   // After work: restock the pantry if it is low, otherwise go home.
   const pantryLow = h >= 0 && w.hPantry[h] < w.hMembers[h] * 2;
-  if (pantryLow && w.shopListCount > 0) w.scheduleSim(i, now + 15, SEV.SHOP);
+  if (pantryLow && w.shopListCount > 0 && !w.cfg.noShop) w.scheduleSim(i, now + 15, SEV.SHOP);
   else w.scheduleSim(i, now + 15, SEV.HOME);
 }
 
@@ -378,7 +394,7 @@ export function home(w: World, i: number, now: number): void {
   if (from !== origin && w.cfg.physicalTraffic && w.traffic) {
     // The return leg is an entity too; HOME runs again when it arrives.
     const kind = w.sTripMode[i] === MODE.CAR ? EKIND.CAR : EKIND.PED;
-    const e = w.traffic.spawnSim(i, from, origin, kind, SEV.HOME);
+    const e = w.traffic.spawnSim(i, from, origin, kind, SEV.HOME, now * 60);
     if (e >= 0) {
       w.sEntity[i] = e;
       return;

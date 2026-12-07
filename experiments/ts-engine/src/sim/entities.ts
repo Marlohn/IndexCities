@@ -16,14 +16,15 @@ import { SEV, MIN_PER_DAY } from './constants.ts';
  */
 
 /** Slots (car lengths) per block and lane. */
-const CAP = 12;
+export const CAP = 12;
 /** Seconds to cross one block at free speed. */
 const BLOCK_SECONDS = 40;
 const SLOT_PER_SEC = CAP / BLOCK_SECONDS;
 /** Pedestrian seconds per block. */
 const WALK_SECONDS = 280;
-/** Parking spots per block (finite). */
-const PARK_SPOTS = 8;
+/** Parking spots per block (finite). 96 is the value validated in the
+ * prototype: with 8 spots the network locked up (62% of trips completed). */
+const PARK_SPOTS = 96;
 /** Traffic light: 30 s green per direction. */
 const LIGHT_HALF = 30;
 /** Fixed entity capacity: recycled through a free list. */
@@ -61,11 +62,21 @@ export class EntityTraffic {
   list: Int32Array;
   listCount = 0;
   routePool: Int32Array;
+  /** Consecutive blocked seconds per entity (drives rerouting). */
+  stuck: Int32Array;
+  reroutes = 0;
+  /** A driver reroutes at most once per trip (no reroute storm). */
+  rerouted: Uint8Array;
 
   // Metrics.
   peakActive = 0;
   arrived = 0;
   spawned = 0;
+  /** Sum of the entity's own trip seconds, to compare with the Sim's clock. */
+  sumTripSec = 0;
+  /** Profile: seconds stepped and entity-iterations. */
+  secondsStepped = 0;
+  entityIters = 0;
   unfinished = 0;
   blockedSeconds = 0;
 
@@ -108,6 +119,8 @@ export class EntityTraffic {
     this.next = new Int32Array(ENTITY_CAP);
     this.list = new Int32Array(ENTITY_CAP);
     this.routePool = new Int32Array(ENTITY_CAP * ROUTE_STRIDE);
+    this.stuck = new Int32Array(ENTITY_CAP);
+    this.rerouted = new Uint8Array(ENTITY_CAP);
     // Free list: every slot is available, linked.
     for (let k = ENTITY_CAP - 1; k >= 0; k--) {
       this.next[k] = this.freeHead;
@@ -121,6 +134,8 @@ export class EntityTraffic {
     const k = this.freeHead;
     this.freeHead = this.next[k];
     this.active[k] = 1;
+    this.rerouted[k] = 0;
+    this.stuck[k] = 0;
     this.routeBase[k] = k * ROUTE_STRIDE;
     this.routeLen[k] = 0;
     this.idx[k] = 0;
@@ -145,7 +160,7 @@ export class EntityTraffic {
    * cached undirected path, converted to directed lanes. Returns the entity
    * index or -1 when it cannot start (no route, no slot, capacity).
    */
-  spawnSim(sim: number, origin: number, dest: number, kind: number, code: number): number {
+  spawnSim(sim: number, origin: number, dest: number, kind: number, code: number, startAbs = 0): number {
     const w = this.w;
     if (origin === dest) return -1;
     const idx = origin * w.nodeCount + dest;
@@ -157,7 +172,7 @@ export class EntityTraffic {
     this.kind[k] = kind;
     this.code[k] = code;
     this.dest[k] = dest;
-    this.start[k] = w.day * MIN_PER_DAY * 60;
+    this.start[k] = startAbs;
     // Convert the undirected edge path into directed lanes.
     let cur = origin;
     let n = 0;
@@ -184,7 +199,8 @@ export class EntityTraffic {
       if (s0 >= CAP) {
         this.listCount--;
         this.release(k);
-        return -1;
+        // -2: the street in front is full (the driver waits in the garage).
+        return -2;
       }
       this.laneSlots[lane0 * CAP + s0] = 1;
       this.slot[k] = s0;
@@ -206,6 +222,8 @@ export class EntityTraffic {
     const slots = this.laneSlots;
     const pool = this.routePool;
     const abs = this.absSecond(dayStart, sec);
+    this.secondsStepped++;
+    this.entityIters += this.listCount;
     for (let k = 0; k < this.listCount; ) {
       const e = this.list[k];
       const base = this.routeBase[e];
@@ -217,11 +235,18 @@ export class EntityTraffic {
         const here = lane * CAP + slot;
         let moved = false;
         if (slot + SLOT_PER_SEC < CAP - 1) {
-          const nextSlot = lane * CAP + slot + 1;
-          if (slots[nextSlot] === 0) {
+          // Do not block the intersection: the last slot (the box) is only
+          // entered when the vehicle can leave it - the exit lane has room, or
+          // the destination has a parking spot on the final lane.
+          const targetSlot = slot + 1;
+          const canEnterBox =
+            targetSlot < CAP - 1 ||
+            (idx + 1 < len ? slots[pool[base + idx + 1] * CAP] === 0 : this.parking[this.laneTo[lane]] < PARK_SPOTS);
+          const nextSlot = lane * CAP + targetSlot;
+          if (canEnterBox && slots[nextSlot] === 0) {
             slots[here] = 0;
             slots[nextSlot] = 1;
-            this.slot[e] = slot + 1;
+            this.slot[e] = targetSlot;
             moved = true;
           }
         } else if (idx + 1 < len) {
@@ -236,6 +261,20 @@ export class EntityTraffic {
           }
         } else {
           const d = this.laneTo[lane];
+          // The resident's car returns to its own unit's garage when free
+          // (one private spot per unit, never shared), and only falls back to
+          // street parking when the garage is taken.
+          const sim = this.sim[e];
+          const home = sim >= 0 ? w.sHome[sim] : -1;
+          const isHome = home >= 0 && w.oDistrict[home] === d;
+          if (isHome && w.oGarage[home] === 0) {
+            w.oGarage[home] = 1;
+            slots[here] = 0;
+            this.complete(e, d, abs, sec);
+            this.listCount--;
+            this.list[k] = this.list[this.listCount];
+            continue;
+          }
           if (this.parking[d] < PARK_SPOTS) {
             this.parking[d]++;
             slots[here] = 0;
@@ -245,7 +284,18 @@ export class EntityTraffic {
             continue;
           }
         }
-        if (!moved) this.blockedSeconds++;
+        if (!moved) {
+          this.blockedSeconds++;
+          this.stuck[e]++;
+          // A driver stopped for five minutes looks for another way out
+          // (small local AI decision, pending human review).
+          if (this.stuck[e] > 300) {
+            if (this.tryReroute(e, sec)) moved = true;
+            this.stuck[e] = 0;
+          }
+        } else {
+          this.stuck[e] = 0;
+        }
       } else {
         // Pedestrian: crosses only on the walk signal, then walks a block.
         if (this.idx[e] === idx && this.slot[e] === 0 && !this.green(this.laneFrom[lane], lane, sec)) {
@@ -269,17 +319,86 @@ export class EntityTraffic {
     if (this.listCount > this.peakActive) this.peakActive = this.listCount;
   }
 
+  /**
+   * A driver stuck for five minutes looks for another way out: another exit
+   * lane of the same intersection with room and a valid path to the
+   * destination, or a neighbouring block with parking when already at the
+   * destination. Small local AI decision, pending human review.
+   */
+  private tryReroute(e: number, sec: number): boolean {
+    void sec;
+    if (this.rerouted[e] === 1) return false;
+    const w = this.w;
+    const base = this.routeBase[e];
+    const lane = this.routePool[base + this.idx[e]];
+    const cur = this.laneTo[lane];
+    const dest = this.dest[e];
+    if (cur === dest) {
+      // No parking at the destination: try a neighbour with room.
+      for (let k = this.adjStart[cur]; k < this.adjStart[cur + 1]; k++) {
+        const cand = this.adjLane[k];
+        const to = this.laneTo[cand];
+        if (this.parking[to] >= PARK_SPOTS) continue;
+        if (!this.setRoute(e, cand, to)) continue;
+        this.dest[e] = to;
+        this.rerouted[e] = 1;
+        this.reroutes++;
+        return true;
+      }
+      return false;
+    }
+    for (let k = this.adjStart[cur]; k < this.adjStart[cur + 1]; k++) {
+      const cand = this.adjLane[k];
+      const to = this.laneTo[cand];
+      if (this.laneSlots[cand * CAP] === 1) continue;
+      if (w.routeLen[to * w.nodeCount + dest] === 0) continue;
+      if (!this.setRoute(e, cand, dest)) continue;
+      this.rerouted[e] = 1;
+      this.reroutes++;
+      return true;
+    }
+    return false;
+  }
+
+  /** Replaces the entity's remaining route starting at `firstLane`. */
+  private setRoute(e: number, firstLane: number, dest: number): boolean {
+    const w = this.w;
+    const base = this.routeBase[e];
+    const oldLane = this.routePool[base + this.idx[e]];
+    const oldSlot = this.slot[e];
+    if (this.laneSlots[firstLane * CAP] === 1) return false;
+    this.laneSlots[oldLane * CAP + oldSlot] = 0;
+    this.laneSlots[firstLane * CAP] = 1;
+    let n = 0;
+    this.routePool[base + n++] = firstLane;
+    let cur = this.laneTo[firstLane];
+    const idx = cur * w.nodeCount + dest;
+    const len = w.routeLen[idx];
+    for (let j = 0; j < len && n < ROUTE_STRIDE; j++) {
+      const ed = w.routeEdges[idx * w.routeStride + j];
+      const l = w.edgeA[ed] === cur ? 2 * ed : 2 * ed + 1;
+      this.routePool[base + n++] = l;
+      cur = w.edgeA[ed] === cur ? w.edgeB[ed] : w.edgeA[ed];
+    }
+    this.routeLen[e] = n;
+    this.idx[e] = 0;
+    this.slot[e] = 0;
+    return true;
+  }
+
   /** The entity reached its destination: schedule the Sim's ARRIVE now. */
   private complete(e: number, node: number, abs: number, sec: number): void {
     const w = this.w;
     const sim = this.sim[e];
     this.arrived++;
+    this.sumTripSec += Math.max(0, abs - this.start[e]);
     if (sim >= 0) {
       w.sPos[sim] = node;
       // Minute of the day when it physically arrived; the ARRIVE event runs
       // then, never before.
       const minute = Math.ceil(sec / 60);
-      w.scheduleSim(sim, w.day * MIN_PER_DAY + Math.max(0, Math.min(MIN_PER_DAY - 1, minute)), this.code[e]);
+      w.sArriveMinute[sim] = w.day * MIN_PER_DAY + Math.max(0, Math.min(MIN_PER_DAY - 1, minute));
+      w.scheduleSim(sim, w.sArriveMinute[sim], this.code[e]);
     }
     this.release(e);
   }

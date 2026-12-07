@@ -132,6 +132,7 @@ export function planDay(w: World, i: number, now: number): void {
   // A day starts where the person lives.
   w.sPos[i] = origin;
   w.sStressDest[i] = -1;
+  w.sDepartTries[i] = 0;
   w.sTripDest[i] = -1;
   w.sTripDepart[i] = -1;
   w.sTripArrive[i] = -1;
@@ -448,7 +449,7 @@ export function planDay(w: World, i: number, now: number): void {
   } else {
     const h = w.sHousehold[i];
     const pantryLow = h >= 0 && w.hPantry[h] < w.hMembers[h] * 2;
-    if (pantryLow && w.shopListCount > 0) w.scheduleSim(i, eveningShop, SEV.SHOP);
+    if (pantryLow && w.shopListCount > 0 && !w.cfg.noShop) w.scheduleSim(i, eveningShop, SEV.SHOP);
     else w.scheduleSim(i, eveningHome, SEV.HOME);
   }
 }

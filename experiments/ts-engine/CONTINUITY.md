@@ -7,6 +7,27 @@ Atualizado a cada ciclo validado.
 
 - **Arquitetura do experimento decidida pelo supervisor Claude por delegação do Marlohn em 06/12/2026.**
 - **Decisão do Marlohn (07/12): o objetivo agora é PERFORMANCE** - provar que o motor aguenta a vida de 10 mil Sims com o trânsito físico junto. **A economia fica parada.**
+- **Trânsito físico integrado (07/12)**: módulo `src/sim/entities.ts`, opcional
+  (`--physical`), com carga `--stress` (todo adulto viaja). Estacionamento
+  calibrado em **96 vagas por quarteirão** (valor validado no protótipo: com 8,
+  só 62% das viagens concluíam) e **grade 14** para a medição, porque a grade 10
+  do motor fica em 83–84% de conclusão mesmo com 96 vagas, e a grade 14 cumpre o
+  critério de >=95% (98,0%). A grade maior não altera o motor por padrão; é
+  escolha de medição a validar.
+- **Perfil de CPU (1 dia, grade 14)**: rebuildRoutes 43,5% (quase todo da
+  construção inicial do cache de rotas), stepSecond (entidades) 17,7%,
+  planDay 3,8%, stepDay 3,3%. O laço físico é o custo dominante do dia.
+- **Garagem privada (07/12, decisão local pendente de revisão)**: cada unidade
+  residencial tem 1 vaga de garagem, de posse da unidade (não compartilhada); o
+  carro do morador volta para ela e só usa a rua quando ela está ocupada; na
+  saída, se a faixa da frente está cheia, o carro espera na garagem (sem
+  aparecer na via). Desvio limitado a 1 por viagem (fim da tempestade: 1,58 mi
+  → 10 mil desvios).
+- **Pendência**: caminhões de entrega ainda NÃO são entidades no motor (seguem
+  como carga na malha).
+- **Problema aberto**: mesmo com garagem, 30 dias × s7 dão 12,5 s/dia no dia 30
+  (82× o dia 1), 5.983 entidades às 03:00 e 94,8% concluídas - critérios não
+  cumpridos. A acumulação vem da ida/volta ao trabalho (caso A), não das compras.
 - **Valores escolhidos pelo supervisor são pequenas decisões locais PENDENTES DE REVISÃO HUMANA, não regras:** margem comercial 200%, produtividade 600 refeições/trabalhador, refeição 35 pontos, poupança acima de 3 meses volta ao consumo, filial com caixa acima de 6 meses. **Ficam as correções de bug** (aluguel em dobro, cofre sem dívida, Reserva negativa, custo médio do estoque).
 - **"80 anos em 6 h" NÃO é requisito.** A SPEC trata a duração como referência
   de medição. A meta do Marlohn, nas palavras dele: **"meus planos são no mínimo
