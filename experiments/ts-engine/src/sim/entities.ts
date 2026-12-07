@@ -70,6 +70,8 @@ export class EntityTraffic {
   sleepPeds = false;
   pedOracle = false;
   oracleLines: string[] = [];
+  /** Event trail per Sim: ent code minute ver loopSec stepClock carList pedList. */
+  evTrail: string[] = [];
   lastPedLogged: Int8Array;
   pedWalking: Uint8Array;
   segStart: Int32Array;

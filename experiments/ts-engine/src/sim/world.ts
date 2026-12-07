@@ -1226,6 +1226,11 @@ export class World {
         const code = heap.outCode;
         const ver = heap.outVer;
         w.eventsToday++;
+        if (w.traffic && w.traffic.pedOracle) {
+          w.traffic.evTrail.push(
+            `${ent} ${code} ${t} ${ver} ${sec} ${w.stepClockAbs} ${w.traffic.carListCount} ${w.traffic.pedListCount}`,
+          );
+        }
         if (w.eventGuard > 0) {
           w.evCodeCount[code]++;
           w.evRingEnt[w.evRingPos] = ent;
