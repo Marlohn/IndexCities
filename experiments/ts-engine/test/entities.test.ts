@@ -297,8 +297,8 @@ test('cars of a household in the network never exceed the cars it owns', () => {
   for (let d = 0; d < 30; d++) w.stepDay();
   const t = w.traffic!;
   const inNet = new Map<number, number>();
-  for (let k = 0; k < t.listCount; k++) {
-    const e = t.list[k];
+  for (let k = 0; k < t.carListCount; k++) {
+    const e = t.carList[k];
     if (t.kind[e] !== 0) continue;
     const sim = t.sim[e];
     if (sim < 0) continue;
