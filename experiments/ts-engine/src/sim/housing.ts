@@ -146,6 +146,20 @@ export function advanceConstruction(w: World): void {
   }
 }
 
+/**
+ * Refreshes the cars a household owns: one per driving-age adult (18-64),
+ * capped at three. It bounds how many car entities the family can have on the
+ * network at once (SPEC: the car belongs to an adult and relatives ride along).
+ */
+export function refreshHouseholdCars(w: World, h: number, now: number): void {
+  let adults = 0;
+  for (let m = w.hHead[h]; m >= 0; m = w.sMemNext[m]) {
+    const age = (now - w.sBirth[m]) / MIN_PER_YEAR;
+    if (age >= 18 && age < 65) adults++;
+  }
+  w.hCars[h] = Math.min(3, adults);
+}
+
 /** Monthly rent, utilities, eviction, moving decisions and construction. */export function monthlyHousing(w: World, now: number): void {
   const n = w.aliveHouseholdCount;
   const list = w.aliveHouseholds;
@@ -153,6 +167,12 @@ export function advanceConstruction(w: World): void {
   const cash = w.hCash;
 
   let homeless = 0;
+
+  for (let k = 0; k < n; k++) {
+    const h = list[k];
+    if (w.hAlive[h] === 0) continue;
+    refreshHouseholdCars(w, h, now);
+  }
 
   for (let k = 0; k < n; k++) {
     const h = list[k];

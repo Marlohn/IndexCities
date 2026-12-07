@@ -104,6 +104,13 @@ export class EntityTraffic {
   spawned = 0;
   /** Entities with active=1 (must equal listCount). */
   activeCount = 0;
+  /** Film counters (diagnostic): what happens each second. */
+  advances = 0;
+  laneChanges = 0;
+  completedGarage = 0;
+  completedStreet = 0;
+  completedFoot = 0;
+  entries = 0;
   /** Seconds actually stepped (diagnostic). */
   secondsStepped = 0;
   /** Waiting seconds accumulated per lane (diagnostic). */
@@ -270,6 +277,7 @@ export class EntityTraffic {
       this.slot[k] = s0;
     }
     this.spawned++;
+    this.entries++;
     return k;
   }
 
@@ -330,6 +338,7 @@ export class EntityTraffic {
             slots[here] = 0;
             slots[nextSlot] = 1;
             this.slot[e] = targetSlot;
+            this.advances++;
             moved = true;
           }
         } else if (idx + 1 < len) {
@@ -340,6 +349,8 @@ export class EntityTraffic {
             slots[nextLane * CAP] = 1;
             this.idx[e] = idx + 1;
             this.slot[e] = 0;
+            this.advances++;
+            this.laneChanges++;
             moved = true;
           }
         } else {
@@ -352,6 +363,7 @@ export class EntityTraffic {
           const isHome = home >= 0 && w.oDistrict[home] === d;
           if (isHome && w.oGarage[home] === 0) {
             w.oGarage[home] = 1;
+            this.completedGarage++;
             slots[here] = 0;
             this.complete(e, d, abs, sec);
             this.listCount--;
@@ -360,6 +372,7 @@ export class EntityTraffic {
           }
           if (this.parking[d] < PARK_SPOTS) {
             this.parking[d]++;
+            this.completedStreet++;
             if (sim >= 0) w.sParkedAt[sim] = d;
             slots[here] = 0;
             this.complete(e, d, abs, sec);
@@ -400,6 +413,7 @@ export class EntityTraffic {
             this.slot[e] = 0;
             this.idx[e] = idx + 1;
             if (idx + 1 >= len) {
+              this.completedFoot++;
               this.complete(e, this.dest[e], abs, sec);
               this.listCount--;
               this.list[k] = this.list[this.listCount];

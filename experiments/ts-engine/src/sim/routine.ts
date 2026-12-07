@@ -141,6 +141,7 @@ export function depart(w: World, i: number, now: number): void {
     return;
   }
   const age = (now - w.sBirth[i]) / MIN_PER_YEAR;
+  w.diagDepart[(f >= 0 ? 0 : 1) * 96 + (((now % MIN_PER_DAY) / 15) | 0)]++;
   const mode = chooseMode(w, i, w.sHousehold[i], age, est);
   // The fuel is consumed only now, when the trip is really taken; if it ran
   // out since the day was planned, the Sim takes the bus.
@@ -150,7 +151,9 @@ export function depart(w: World, i: number, now: number): void {
   if (w.cfg.physicalTraffic && w.traffic) {
     // The trip is an entity: it occupies a lane slot (car) or the sidewalk
     // (pedestrian). ARRIVE is scheduled by the entity on physical arrival.
-    const kind = actualMode === MODE.CAR ? EKIND.CAR : EKIND.PED;
+    // A minor never drives: they walk (a real pedestrian) or ride along.
+    const isMinor = (now - w.sBirth[i]) / MIN_PER_YEAR < 18;
+    const kind = actualMode === MODE.CAR && !isMinor ? EKIND.CAR : EKIND.PED;
     const homeIdx = w.sHome[i];
     // The car leaves its street spot: the spot is free again.
     if (w.sParkedAt[i] >= 0 && w.traffic) {
@@ -405,9 +408,11 @@ export function home(w: World, i: number, now: number): void {
   const from = w.sPos[i] >= 0 ? w.sPos[i] : origin;
   if (from !== origin) {
     if (w.cfg.physicalTraffic && w.traffic) {
+      w.diagDepart[2 * 96 + (((now % MIN_PER_DAY) / 15) | 0)]++;
       if (w.sParkedAt[i] >= 0) { w.traffic.parking[w.sParkedAt[i]]--; w.sParkedAt[i] = -1; }
       // The return leg is an entity too; HOME runs again when it arrives.
-      const kind = w.sTripMode[i] === MODE.CAR ? EKIND.CAR : EKIND.PED;
+      const isMinor = (now - w.sBirth[i]) / MIN_PER_YEAR < 18;
+      const kind = w.sTripMode[i] === MODE.CAR && !isMinor ? EKIND.CAR : EKIND.PED;
       if (kind === EKIND.CAR) w.carAttempts++;
       const e = w.traffic.spawnSim(i, from, origin, kind, SEV.HOME, now * 60);
       if (e === -2) {

@@ -268,3 +268,44 @@ test('duration == visits +-1 for every entity (no active-but-unvisited time)', {
     assert.ok(diff <= 1, `trip ${k}: duration ${t.carDurations[k]} s, visits ${t.carVisits[k]}`);
   }
 });
+
+test('no Sim under 18 generates a car entity', () => {
+  const w = new World(
+    defaultConfig({ seed: 5, pop: 1_000, grid: 8, verbose: false, physicalTraffic: true }),
+  );
+  for (let d = 0; d < 3; d++) w.stepDay();
+  let minor = -1;
+  for (let i = 0; i < w.simHigh && minor < 0; i++) {
+    const age = (w.day * 1440 - w.sBirth[i]) / (365 * 1440);
+    if (w.alive[i] === 1 && age >= 16 && age < 18 && w.sHome[i] >= 0) minor = i;
+  }
+  assert.ok(minor >= 0, 'no 16-17 year old found');
+  w.hCash[w.sHousehold[minor]] = 100_000;
+  const now = w.sEvMin[minor] ?? w.day * 1440 + 480;
+  // A destination: depart only creates a trip when there is somewhere to go.
+  w.sStressDest[minor] = (w.oDistrict[w.sHome[minor]] + 7) % w.nodeCount;
+  depart(w, minor, now);
+  const e = w.sEntity[minor];
+  assert.ok(e >= 0, 'no entity was created');
+  assert.equal(w.traffic!.kind[e], 1, 'a minor spawned a car entity');
+});
+
+test('cars of a household in the network never exceed the cars it owns', () => {
+  const w = new World(
+    defaultConfig({ seed: 5, pop: 1_000, grid: 8, verbose: false, physicalTraffic: true, stress: true }),
+  );
+  for (let d = 0; d < 30; d++) w.stepDay();
+  const t = w.traffic!;
+  const inNet = new Map<number, number>();
+  for (let k = 0; k < t.listCount; k++) {
+    const e = t.list[k];
+    if (t.kind[e] !== 0) continue;
+    const sim = t.sim[e];
+    if (sim < 0) continue;
+    const h = w.sHousehold[sim];
+    inNet.set(h, (inNet.get(h) ?? 0) + 1);
+  }
+  for (const [h, n] of inNet) {
+    assert.ok(n <= w.hCars[h], `household ${h} has ${n} cars on the road but owns ${w.hCars[h]}`);
+  }
+});

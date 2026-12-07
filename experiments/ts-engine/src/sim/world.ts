@@ -206,6 +206,8 @@ export class World {
   hMovedAt: Int32Array;
   /** Head of the homes owned by this household (intrusive list). */
   hOwnedHead: Int32Array;
+  /** Cars owned by the household (one per driving-age adult, capped). */
+  hCars: Int32Array;
   /** Meals stored at home, bought on real shopping trips. */
   hPantry: Float32Array;
   /** Unpaid water/energy bills: real debt to the city, never revenue. */
@@ -334,6 +336,17 @@ export class World {
   hourHook: (() => void) | null = null;
   /** Absolute second of the last stepped traffic step (for entity stamps). */
   stepClockAbs = 0;
+  /** Diagnostic event guard: aborts a day that processes too many events and
+   * dumps the most repeated (Sim, code, minute). 0 disables it. */
+  eventGuard = 0;
+  eventsToday = 0;
+  /** Departures by type (trabalho, tarefa, volta, compras) and 15-min bin. */
+  diagDepart = new Float32Array(4 * 96);
+  evCodeCount = new Int32Array(32);
+  evRingEnt = new Int32Array(64);
+  evRingCode = new Int32Array(64);
+  evRingMinute = new Int32Array(64);
+  evRingPos = 0;
   /** Every player intervention, in order: replaying them on the same seed
    * reproduces the session exactly (the deterministic save format). */
   interventions: Array<{ day: number; kind: string; a: number; b: number }> = [];
@@ -616,6 +629,7 @@ export class World {
     this.hIncome = hf();
     this.hMovedAt = h32(-1);
     this.hOwnedHead = h32(-1);
+    this.hCars = h32();
     this.hPantry = hf();
     this.hDebt = hf();
     this.hArrears = hf();
@@ -1180,6 +1194,8 @@ export class World {
     w.mealsEatenToday = 0;
     w.foodProducedToday = 0;
     w.deliveriesToday = 0;
+    w.eventsToday = 0;
+    w.evCodeCount.fill(0);
 
     // Interleave the minute-based events with the 1-second physical traffic.
     // Seconds are only stepped while at least one entity is on the network:
@@ -1196,7 +1212,7 @@ export class World {
         w.stepClockAbs = dayStart * 60 + sec;
         traffic!.stepSecond(dayStart, sec);
         sec++;
-        if (w.hourHook !== null && sec % 3600 === 0) w.hourHook();
+        if (w.hourHook !== null) w.hourHook();
         continue;
       }
       if (hasEvent) {
@@ -1205,6 +1221,25 @@ export class World {
         const ent = heap.outEnt;
         const code = heap.outCode;
         const ver = heap.outVer;
+        w.eventsToday++;
+        if (w.eventGuard > 0) {
+          w.evCodeCount[code]++;
+          w.evRingEnt[w.evRingPos] = ent;
+          w.evRingCode[w.evRingPos] = code;
+          w.evRingMinute[w.evRingPos] = t;
+          w.evRingPos = (w.evRingPos + 1) % 64;
+          if (w.eventsToday > w.eventGuard) {
+            console.error(`GUARDA: dia ${w.day} passou de ${w.eventGuard} eventos`);
+            for (let c2 = 0; c2 < 32; c2++) {
+              if (w.evCodeCount[c2] > 0) console.error(`  codigo ${c2}: ${w.evCodeCount[c2]}`);
+            }
+            for (let r = 0; r < 20; r++) {
+              const q = (w.evRingPos + r) % 64;
+              console.error(`  Sim ${w.evRingEnt[q]} codigo ${w.evRingCode[q]} minuto ${w.evRingMinute[q]}`);
+            }
+            throw new Error('guarda de eventos');
+          }
+        }
         if (w.sEvVer[ent] !== ver) continue;
         if (w.alive[ent] === 0) continue;
         if (code === SEV.DAY) planDay(w, ent, t);

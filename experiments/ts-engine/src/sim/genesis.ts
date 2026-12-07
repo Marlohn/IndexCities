@@ -1,6 +1,6 @@
 import type { World } from './world.ts';
 import { HOME, SECTOR, MIN_PER_YEAR, MIN_PER_DAY, SEV } from './constants.ts';
-import { buildHome, findHomeFor, assignHome, releaseHome } from './housing.ts';
+import { buildHome, findHomeFor, assignHome, releaseHome, refreshHouseholdCars } from './housing.ts';
 import { hire } from './economy.ts';
 import { recountLabor } from './daily.ts';
 import { clamp } from '../core/math.ts';
@@ -118,6 +118,7 @@ export function genesis(w: World): void {
       }
     }
 
+    refreshHouseholdCars(w, h, 0);
     created += members.length;
   }
 
