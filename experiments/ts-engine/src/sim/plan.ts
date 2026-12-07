@@ -133,6 +133,7 @@ export function planDay(w: World, i: number, now: number): void {
   w.sPos[i] = origin;
   w.sStressDest[i] = -1;
   w.sDepartTries[i] = 0;
+  w.sReturnTries[i] = 0;
   w.sTripDest[i] = -1;
   w.sTripDepart[i] = -1;
   w.sTripArrive[i] = -1;
@@ -219,8 +220,10 @@ export function planDay(w: World, i: number, now: number): void {
         w.sTripDepart[i] = day * MIN_PER_DAY + Math.max(300, schoolStart - est);
         w.sTripArrive[i] = w.sTripDepart[i] + Math.ceil(commute);
         w.sTripBack[i] = day * MIN_PER_DAY + schoolEnd;
-        eveningHome = schoolEnd;
-        eveningShop = schoolEnd - 60;
+        // Absolute minutes: the event clock is absolute (a raw minute of day
+        // would fire in the past and stamp entities with a relative time).
+        eveningHome = day * MIN_PER_DAY + schoolEnd;
+        eveningShop = day * MIN_PER_DAY + schoolEnd - 60;
       }
       sleepStart = 21 * 60 + 30 + ((personal * 60) | 0);
     }

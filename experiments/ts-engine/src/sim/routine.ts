@@ -144,12 +144,19 @@ export function depart(w: World, i: number, now: number): void {
   const mode = chooseMode(w, i, w.sHousehold[i], age, est);
   // The fuel is consumed only now, when the trip is really taken; if it ran
   // out since the day was planned, the Sim takes the bus.
+  if (mode === MODE.CAR) w.carAttempts++;
   const actualMode = mode === MODE.CAR && !useFuel(w, i) ? MODE.BUS : mode;
+  if (mode === MODE.CAR && actualMode !== MODE.CAR) w.carFallbacks++;
   if (w.cfg.physicalTraffic && w.traffic) {
     // The trip is an entity: it occupies a lane slot (car) or the sidewalk
     // (pedestrian). ARRIVE is scheduled by the entity on physical arrival.
     const kind = actualMode === MODE.CAR ? EKIND.CAR : EKIND.PED;
     const homeIdx = w.sHome[i];
+    // The car leaves its street spot: the spot is free again.
+    if (w.sParkedAt[i] >= 0 && w.traffic) {
+      w.traffic.parking[w.sParkedAt[i]]--;
+      w.sParkedAt[i] = -1;
+    }
     const e = w.traffic.spawnSim(i, origin, dest, kind, SEV.ARRIVE, now * 60);
     if (e === -2) {
       // The street in front is full: the car waits inside its own garage
@@ -211,6 +218,11 @@ export function arrive(w: World, i: number, now: number): void {
     w.sCommute[i] = travelled;
     w.totalCommuteMin += travelled;
     w.commuteSamples++;
+    // Car-only average, for the transport criterion (<45 min).
+    if (w.sTripMode[i] === MODE.CAR) {
+      w.carCommuteSum += travelled;
+      w.carCommuteN++;
+    }
   }
   w.sLateMin[i] = Math.max(0, Math.min(120, now - w.sShiftStart[i]));
   const end = Math.max(now + 60, w.sShiftEnd[i]);
@@ -391,29 +403,42 @@ export function home(w: World, i: number, now: number): void {
   const homeIdx = w.sHome[i];
   const origin = homeIdx >= 0 ? w.oDistrict[homeIdx] : w.sPos[i];
   const from = w.sPos[i] >= 0 ? w.sPos[i] : origin;
-  if (from !== origin && w.cfg.physicalTraffic && w.traffic) {
-    // The return leg is an entity too; HOME runs again when it arrives.
-    const kind = w.sTripMode[i] === MODE.CAR ? EKIND.CAR : EKIND.PED;
-    const e = w.traffic.spawnSim(i, from, origin, kind, SEV.HOME, now * 60);
-    if (e >= 0) {
-      w.sEntity[i] = e;
+  if (from !== origin) {
+    if (w.cfg.physicalTraffic && w.traffic) {
+      if (w.sParkedAt[i] >= 0) { w.traffic.parking[w.sParkedAt[i]]--; w.sParkedAt[i] = -1; }
+      // The return leg is an entity too; HOME runs again when it arrives.
+      const kind = w.sTripMode[i] === MODE.CAR ? EKIND.CAR : EKIND.PED;
+      if (kind === EKIND.CAR) w.carAttempts++;
+      const e = w.traffic.spawnSim(i, from, origin, kind, SEV.HOME, now * 60);
+      if (e === -2) {
+        // The street in front is full: wait here and retry, exactly like the
+        // departure. Falling through to the analytic trip would teleport the
+        // Sim home without an entity (audit finding).
+        if (w.sReturnTries[i]++ < 6) {
+          w.scheduleSim(i, now + 10, SEV.HOME);
+          return;
+        }
+      }
+      if (e >= 0) {
+        w.sEntity[i] = e;
+        return;
+      }
+      // The trip could not start at all: stay here, try again tomorrow.
+      w.scheduleSim(i, w.sNextWake[i] > now ? w.sNextWake[i] : now + MIN_PER_DAY, SEV.DAY);
       return;
     }
-  }
-  if (from !== origin) {
+    // Analytic path (no physical entities): the return trip completes as a
+    // whole when a route exists. Without a route the Sim stays put.
     if (w.travelMinutes(from, origin, now) >= 0) {
-      // The return leg uses the same mode as the outgoing one: a car commuter
-      // drives home, they do not walk. (The audit found the return always on
-      // foot, so the evening peak never existed.) It also consumes fuel.
       let m = w.sTripMode[i];
       if (m === MODE.CAR && !useFuel(w, i)) m = MODE.BUS;
       takeTrip(w, from, origin, now, m);
-      w.sPos[i] = origin;
+    } else {
+      w.scheduleSim(i, w.sNextWake[i] > now ? w.sNextWake[i] : now + MIN_PER_DAY, SEV.DAY);
+      return;
     }
-    // No open route: the Sim stays where they are. Never teleport.
-  } else {
-    w.sPos[i] = origin;
   }
+  w.sPos[i] = origin;
   // The itinerary is kept until the next daily event resets it: the census and
   // diagnostics can still see where the person was during the day.
   w.sFood[i] = clamp(w.sFood[i] + eatFromPantry(w, i, B.MEAL_DINNER), 0, 100);

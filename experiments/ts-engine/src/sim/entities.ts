@@ -65,17 +65,59 @@ export class EntityTraffic {
   /** Consecutive blocked seconds per entity (drives rerouting). */
   stuck: Int32Array;
   reroutes = 0;
+  /** Diagnostic switches for the port bisection (all on in normal runs). */
+  boxRule = true;
+  /** Diagnostic: log a long-lived car once per simulated hour. */
+  logLongTrips = false;
+  rerouteOn = true;
   /** A driver reroutes at most once per trip (no reroute storm). */
   rerouted: Uint8Array;
+  /** Per-entity seconds by state, for the trip decomposition. */
+  eMove: Int32Array;
+  eQueue: Int32Array;
+  eLight: Int32Array;
+  eNoPark: Int32Array;
+  /** Completed car trip durations (seconds), for the distribution. */
+  carDurations: number[] = [];
+  carRecQueue: number[] = [];
+  carRecLight: number[] = [];
+  carRecNoPark: number[] = [];
+  carRecMove: number[] = [];
+  carStarts: number[] = [];
+  carEnds: number[] = [];
+  carVisits: number[] = [];
+  carFirstVisit: number[] = [];
+  carMaxGap: number[] = [];
+  carMaxGapStart: number[] = [];
+  carCodes: number[] = [];
+  moveSum = 0;
+  queueSum = 0;
+  lightSum = 0;
+  noParkSum = 0;
+  carCompleted = 0;
 
   // Metrics.
   peakActive = 0;
   arrived = 0;
+  /** Completed car trips only (pedestrians counted separately). */
+  arrivedCars = 0;
   spawned = 0;
+  /** Entities with active=1 (must equal listCount). */
+  activeCount = 0;
+  /** Seconds actually stepped (diagnostic). */
+  secondsStepped = 0;
+  /** Waiting seconds accumulated per lane (diagnostic). */
+  laneWait: Int32Array;
+  /** Per-entity visit bookkeeping: how often the step loop reached it, and
+   * the largest gap between two visits (diagnostic). */
+  eVisits: Int32Array;
+  eFirstVisit: Int32Array;
+  eLastVisit: Int32Array;
+  eMaxGap: Int32Array;
+  eMaxGapStart: Int32Array;
   /** Sum of the entity's own trip seconds, to compare with the Sim's clock. */
   sumTripSec = 0;
   /** Profile: seconds stepped and entity-iterations. */
-  secondsStepped = 0;
   entityIters = 0;
   unfinished = 0;
   blockedSeconds = 0;
@@ -104,6 +146,12 @@ export class EntityTraffic {
     for (let l = 0; l < this.lanes; l++) this.adjLane[cursor[this.laneFrom[l]]++] = l;
 
     this.laneSlots = new Uint8Array(this.lanes * CAP);
+    this.laneWait = new Int32Array(this.lanes);
+    this.eVisits = new Int32Array(ENTITY_CAP);
+    this.eFirstVisit = new Int32Array(ENTITY_CAP).fill(-1);
+    this.eLastVisit = new Int32Array(ENTITY_CAP).fill(-1);
+    this.eMaxGap = new Int32Array(ENTITY_CAP);
+    this.eMaxGapStart = new Int32Array(ENTITY_CAP);
     this.parking = new Int32Array(w.nodeCount);
 
     this.active = new Uint8Array(ENTITY_CAP);
@@ -121,6 +169,10 @@ export class EntityTraffic {
     this.routePool = new Int32Array(ENTITY_CAP * ROUTE_STRIDE);
     this.stuck = new Int32Array(ENTITY_CAP);
     this.rerouted = new Uint8Array(ENTITY_CAP);
+    this.eMove = new Int32Array(ENTITY_CAP);
+    this.eQueue = new Int32Array(ENTITY_CAP);
+    this.eLight = new Int32Array(ENTITY_CAP);
+    this.eNoPark = new Int32Array(ENTITY_CAP);
     // Free list: every slot is available, linked.
     for (let k = ENTITY_CAP - 1; k >= 0; k--) {
       this.next[k] = this.freeHead;
@@ -134,8 +186,18 @@ export class EntityTraffic {
     const k = this.freeHead;
     this.freeHead = this.next[k];
     this.active[k] = 1;
+    this.activeCount++;
     this.rerouted[k] = 0;
     this.stuck[k] = 0;
+    this.eMove[k] = 0;
+    this.eVisits[k] = 0;
+    this.eFirstVisit[k] = -1;
+    this.eLastVisit[k] = -1;
+    this.eMaxGap[k] = 0;
+    this.eMaxGapStart[k] = 0;
+    this.eQueue[k] = 0;
+    this.eLight[k] = 0;
+    this.eNoPark[k] = 0;
     this.routeBase[k] = k * ROUTE_STRIDE;
     this.routeLen[k] = 0;
     this.idx[k] = 0;
@@ -145,6 +207,7 @@ export class EntityTraffic {
   }
 
   release(k: number): void {
+    if (this.active[k] === 1) this.activeCount--;
     this.active[k] = 0;
     this.next[k] = this.freeHead;
     this.freeHead = k;
@@ -172,7 +235,8 @@ export class EntityTraffic {
     this.kind[k] = kind;
     this.code[k] = code;
     this.dest[k] = dest;
-    this.start[k] = startAbs;
+    // An entity cannot start moving before the clock at which it was created.
+    this.start[k] = Math.max(startAbs, w.stepClockAbs);
     // Convert the undirected edge path into directed lanes.
     let cur = origin;
     let n = 0;
@@ -226,6 +290,16 @@ export class EntityTraffic {
     this.entityIters += this.listCount;
     for (let k = 0; k < this.listCount; ) {
       const e = this.list[k];
+      this.eVisits[e]++;
+      if (this.eFirstVisit[e] < 0) this.eFirstVisit[e] = abs;
+      if (this.eLastVisit[e] >= 0) {
+        const gap = abs - this.eLastVisit[e];
+        if (gap > this.eMaxGap[e]) {
+          this.eMaxGap[e] = gap;
+          this.eMaxGapStart[e] = this.eLastVisit[e];
+        }
+      }
+      this.eLastVisit[e] = abs;
       const base = this.routeBase[e];
       const len = this.routeLen[e];
       const idx = this.idx[e];
@@ -233,6 +307,14 @@ export class EntityTraffic {
       if (this.kind[e] === EKIND.CAR) {
         const slot = this.slot[e];
         const here = lane * CAP + slot;
+        if (this.logLongTrips && abs - this.start[e] > 86400 && sec % 3600 === 0) {
+          const parkFree = this.parking[this.dest[e]] < PARK_SPOTS ? 1 : 0;
+          const atEnd = idx + 1 >= len ? 1 : 0;
+          console.error(
+            `LONGO e=${e} lane=${lane} idx=${idx}/${len} slot=${slot} dest=${this.dest[e]} ` +
+              `reroute=${this.rerouted[e]} parkFree=${parkFree} atEnd=${atEnd}`,
+          );
+        }
         let moved = false;
         if (slot + SLOT_PER_SEC < CAP - 1) {
           // Do not block the intersection: the last slot (the box) is only
@@ -240,6 +322,7 @@ export class EntityTraffic {
           // the destination has a parking spot on the final lane.
           const targetSlot = slot + 1;
           const canEnterBox =
+            !this.boxRule ||
             targetSlot < CAP - 1 ||
             (idx + 1 < len ? slots[pool[base + idx + 1] * CAP] === 0 : this.parking[this.laneTo[lane]] < PARK_SPOTS);
           const nextSlot = lane * CAP + targetSlot;
@@ -277,6 +360,7 @@ export class EntityTraffic {
           }
           if (this.parking[d] < PARK_SPOTS) {
             this.parking[d]++;
+            if (sim >= 0) w.sParkedAt[sim] = d;
             slots[here] = 0;
             this.complete(e, d, abs, sec);
             this.listCount--;
@@ -286,15 +370,25 @@ export class EntityTraffic {
         }
         if (!moved) {
           this.blockedSeconds++;
+          this.laneWait[lane]++;
           this.stuck[e]++;
+          // Classify the waiting state for the trip decomposition.
+          if (slot >= CAP - 1) {
+            if (idx + 1 >= len) this.eNoPark[e]++;
+            else if (!this.green(this.laneTo[lane], pool[base + idx + 1], sec)) this.eLight[e]++;
+            else this.eQueue[e]++;
+          } else {
+            this.eQueue[e]++;
+          }
           // A driver stopped for five minutes looks for another way out
           // (small local AI decision, pending human review).
-          if (this.stuck[e] > 300) {
+          if (this.rerouteOn && this.stuck[e] > 300) {
             if (this.tryReroute(e, sec)) moved = true;
             this.stuck[e] = 0;
           }
         } else {
           this.stuck[e] = 0;
+          this.eMove[e]++;
         }
       } else {
         // Pedestrian: crosses only on the walk signal, then walks a block.
@@ -391,9 +485,33 @@ export class EntityTraffic {
     const w = this.w;
     const sim = this.sim[e];
     this.arrived++;
+    if (this.kind[e] === EKIND.CAR) {
+      this.arrivedCars++;
+      this.carCompleted++;
+      this.carDurations.push(abs - this.start[e]);
+      this.carRecQueue.push(this.eQueue[e]);
+      this.carRecLight.push(this.eLight[e]);
+      this.carRecNoPark.push(this.eNoPark[e]);
+      this.carRecMove.push(this.eMove[e]);
+      this.carStarts.push(this.start[e]);
+      this.carEnds.push(abs);
+      this.carVisits.push(this.eVisits[e]);
+      this.carFirstVisit.push(this.eFirstVisit[e]);
+      this.carMaxGap.push(this.eMaxGap[e]);
+      this.carMaxGapStart.push(this.eMaxGapStart[e]);
+      this.carCodes.push(this.code[e]);
+      this.moveSum += this.eMove[e];
+      this.queueSum += this.eQueue[e];
+      this.lightSum += this.eLight[e];
+      this.noParkSum += this.eNoPark[e];
+    }
     this.sumTripSec += Math.max(0, abs - this.start[e]);
     if (sim >= 0) {
       w.sPos[sim] = node;
+      // The entity is done: the Sim no longer has one. Without this the slot
+      // is recycled and the stale reference points at another Sim's entity
+      // (found by the hourly invariant bisection).
+      if (w.sEntity[sim] === e) w.sEntity[sim] = -1;
       // Minute of the day when it physically arrived; the ARRIVE event runs
       // then, never before.
       const minute = Math.ceil(sec / 60);

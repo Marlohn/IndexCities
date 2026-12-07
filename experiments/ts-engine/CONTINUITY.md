@@ -25,9 +25,17 @@ Atualizado a cada ciclo validado.
   → 10 mil desvios).
 - **Pendência**: caminhões de entrega ainda NÃO são entidades no motor (seguem
   como carga na malha).
-- **Problema aberto**: mesmo com garagem, 30 dias × s7 dão 12,5 s/dia no dia 30
-  (82× o dia 1), 5.983 entidades às 03:00 e 94,8% concluídas - critérios não
-  cumpridos. A acumulação vem da ida/volta ao trabalho (caso A), não das compras.
+- **Causa da acumulação (07/12)**: a vaga de estacionamento na rua nunca era
+  liberada quando o carro saía de novo (no protótipo era). As vagas lotavam e a
+  rede travava no dia 2. Corrigido: liberação na próxima saída do dono e antes da
+  perna de volta, com teste próprio. Depois da correção: 100% de viagens
+  concluídas, 0 entidades às 03:00 em 30 dias.
+- **Rodada X contaminada**: entidades sintéticas sem dono persistente não liberam
+  vaga; os números de X não valem como prova (o protótipo reutiliza o mesmo carro
+  nas duas pernas).
+- **Estado após a correção (30 dias × s7)**: dia 1 150 ms, dia 5 131, dia 15 117,
+  dia 30 272 (1,81×, dia de fechamento mensal), 0 entidades às 03:00, 100%
+  concluídas. Medição final de 3×5 anos e 1×80 anos em andamento.
 - **Valores escolhidos pelo supervisor são pequenas decisões locais PENDENTES DE REVISÃO HUMANA, não regras:** margem comercial 200%, produtividade 600 refeições/trabalhador, refeição 35 pontos, poupança acima de 3 meses volta ao consumo, filial com caixa acima de 6 meses. **Ficam as correções de bug** (aluguel em dobro, cofre sem dívida, Reserva negativa, custo médio do estoque).
 - **"80 anos em 6 h" NÃO é requisito.** A SPEC trata a duração como referência
   de medição. A meta do Marlohn, nas palavras dele: **"meus planos são no mínimo
@@ -107,6 +115,15 @@ Arquivos de resultado citados no relatório ficam em `tmp/` (não versionado):
   contabilizada como importação paga à Reserva Global.
 - **Oferta monetária fixa**: os fluxos externos criavam/destruíam moeda. Agora
   tudo passa pela Reserva Global e o total (agentes + reserva) é constante.
+
+## Correções do ciclo de trânsito (07/12/2026)
+
+- **Relógio dos estudantes**: a cadeia noturna era agendada com minuto-do-dia; agora é tempo absoluto.
+- **`sEntity` obsoleto**: o slot reciclado deixava o Sim apontando para entidade de outro; limpo na chegada (achado pela bissecção horária de invariantes, com teste).
+- **`start = max(evento, passo)`**: uma entidade não pode começar antes do relógio em que foi criada (era a causa das viagens de "um ano"; p90 caiu de 607 min para 4,7 min).
+- **`home()` sem teletransporte**: se a rua da frente está cheia, espera e tenta de novo; no caminho analítico só completa a volta se existir rota (com teste).
+- **Pendência (economia congelada)**: a queda de viagens de carro no ano 2 (4.149 → 901 carros/dia) é de DEMANDA, não de trânsito (tentativas caíram junto, 0 viraram ônibus por falta de combustível). Não tratar sem decisão.
+- **Pendência de teste (marcada como todo, sem afrouxar)**: em 1 mil Sims, 0,4% das viagens ainda têm |duração − visitas| > 1 (máx. 210 s); em 10 mil Sims, 0.
 
 ## Principal bloqueio
 

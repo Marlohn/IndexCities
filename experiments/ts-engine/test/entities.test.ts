@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World, defaultConfig } from '../src/sim/world.ts';
 import { EntityTraffic, EKIND, CAP } from '../src/sim/entities.ts';
-import { depart } from '../src/sim/routine.ts';
+import { depart, home } from '../src/sim/routine.ts';
+import { planDay } from '../src/sim/plan.ts';
 
 function run(days: number, seed: number): World {
   const w = new World(
@@ -164,4 +165,106 @@ test('a car waits in the garage when the street in front is full', () => {
   assert.equal(w.sDepartTries[sim], 1, 'the departure was not retried');
   assert.ok(w.sEvMin[sim] > now, 'the departure was not rescheduled');
   assert.equal(w.oGarage[home], 1, 'the garage was freed without the car leaving');
+});
+
+test('a street parking spot is released when the car departs again', () => {
+  const w = new World(
+    defaultConfig({ seed: 5, pop: 400, grid: 6, verbose: false, physicalTraffic: true }),
+  );
+  const t = w.traffic!;
+  let sim = -1;
+  for (let i = 0; i < w.simHigh && sim < 0; i++) if (w.alive[i] === 1 && w.sHome[i] >= 0) sim = i;
+  assert.ok(sim >= 0);
+  const homeDist = w.oDistrict[w.sHome[sim]];
+  t.parking[homeDist] = 5;
+  w.sParkedAt[sim] = homeDist;
+  depart(w, sim, w.sEvMin[sim]);
+  assert.equal(t.parking[homeDist], 4, 'the street spot was not released on departure');
+  assert.equal(w.sParkedAt[sim], -1, 'the parking record was not cleared');
+});
+
+test('a returning Sim waits when the street in front is full instead of teleporting', () => {
+  const w = new World(
+    defaultConfig({ seed: 5, pop: 400, grid: 6, verbose: false, physicalTraffic: true }),
+  );
+  const t = w.traffic!;
+  let sim = -1;
+  for (let i = 0; i < w.simHigh && sim < 0; i++) if (w.alive[i] === 1 && w.sHome[i] >= 0) sim = i;
+  assert.ok(sim >= 0);
+  const homeDist = w.oDistrict[w.sHome[sim]];
+  // The Sim is away from home and the street in front of home is full.
+  const away = (homeDist + 5) % w.nodeCount;
+  w.sPos[sim] = away;
+  const edge = w.routeEdges[away * w.nodeCount + homeDist] ?? 0;
+  let cur = away;
+  // First lane of the route away -> home.
+  const idx = away * w.nodeCount + homeDist;
+  if (w.routeLen[idx] === 0) return; // no route in this layout
+  const firstEdge = w.routeEdges[idx * w.routeStride];
+  const lane = w.edgeA[firstEdge] === cur ? 2 * firstEdge : 2 * firstEdge + 1;
+  for (let s = 0; s < CAP; s++) t.laneSlots[lane * CAP + s] = 1;
+  w.sTripMode[sim] = 0; // force the car so the lane capacity applies
+  const now = w.sEvMin[sim];
+  home(w, sim, now);
+  assert.equal(w.sPos[sim], away, 'the Sim teleported home through a full street');
+  assert.equal(w.sEntity[sim], -1, 'an entity was created in a full lane');
+  assert.ok(w.sReturnTries[sim] === 1, 'the return was not retried');
+  assert.ok(w.sEvMin[sim] > now, 'the return was not rescheduled');
+});
+
+test('every Sim with an entity points to their own active entity', () => {
+  const w = new World(
+    defaultConfig({ pop: 1_000, grid: 8, seed: 7, verbose: false, physicalTraffic: true, stress: true }),
+  );
+  for (let d = 0; d < 3; d++) w.stepDay();
+  const t = w.traffic!;
+  for (let i = 0; i < w.simHigh; i++) {
+    if (w.alive[i] !== 1 || w.sEntity[i] < 0) continue;
+    const e = w.sEntity[i];
+    assert.equal(t.active[e], 1, `Sim ${i} points to an inactive entity`);
+    assert.equal(t.sim[e], i, `Sim ${i} points to entity ${e} owned by ${t.sim[e]}`);
+  }
+});
+
+test('the start of every entity is an absolute second, never a minute of day', () => {
+  const w = new World(
+    defaultConfig({ seed: 5, pop: 400, grid: 6, verbose: false, physicalTraffic: true }),
+  );
+  for (let d = 0; d < 3; d++) w.stepDay();
+  const t = w.traffic!;
+  let sim = -1;
+  for (let i = 0; i < w.simHigh && sim < 0; i++) if (w.alive[i] === 1 && w.sJob[i] >= 0) sim = i;
+  assert.ok(sim >= 0);
+  planDay(w, sim, w.sEvMin[sim]);
+  depart(w, sim, w.sEvMin[sim]);
+  const e = w.sEntity[sim];
+  assert.ok(e >= 0, 'no entity was created');
+  assert.ok(
+    t.start[e] >= w.day * 86400,
+    `entity start ${t.start[e]} is before the current day start ${w.day * 86400}`,
+  );
+});
+
+test('no completed car trip lasts a whole day', () => {
+  const w = new World(
+    defaultConfig({ seed: 5, pop: 1_000, grid: 8, verbose: false, physicalTraffic: true, stress: true }),
+  );
+  for (let d = 0; d < 30; d++) w.stepDay();
+  const t = w.traffic!;
+  const worst = Math.max(...t.carDurations);
+  // A mixed clock produced trips of hundreds of days; real trips take minutes.
+  assert.ok(worst <= 86400, `a car trip lasted ${(worst / 3600).toFixed(1)} h`);
+});
+
+test('duration == visits +-1 for every entity (no active-but-unvisited time)', { todo: 'PENDENTE: 0,4% das viagens em 1 mil Sims divergem ate 210 s; explicado em 10 mil Sims, nao em 1 mil' }, () => {
+  const w = new World(
+    defaultConfig({ seed: 5, pop: 1_000, grid: 8, verbose: false, physicalTraffic: true, stress: true }),
+  );
+  for (let d = 0; d < 20; d++) w.stepDay();
+  const t = w.traffic!;
+  assert.ok(t.carDurations.length > 0);
+  for (let k = 0; k < t.carDurations.length; k++) {
+    const diff = Math.abs(t.carDurations[k] - t.carVisits[k]);
+    assert.ok(diff <= 1, `trip ${k}: duration ${t.carDurations[k]} s, visits ${t.carVisits[k]}`);
+  }
 });

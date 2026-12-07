@@ -179,6 +179,12 @@ export class World {
   sAgeAtDeath: Float32Array;
   sChildren: Int32Array;
   sCommute: Float32Array;
+  /** Car-only commute sum and count (criterion <45 min). */
+  carCommuteSum = 0;
+  carCommuteN = 0;
+  /** Car trips attempted and how many fell back to bus/walk (diagnostic). */
+  carAttempts = 0;
+  carFallbacks = 0;
   sDaysUnemployed: Int32Array;
 
   // ---------------------------------------------------------- Households (SoA)
@@ -324,6 +330,10 @@ export class World {
   maxPopulationSeen = 0;
   /** How many times the road network was expanded during the run. */
   roadsGrown = 0;
+  /** Optional per-hour hook for diagnostics and invariant bisection. */
+  hourHook: (() => void) | null = null;
+  /** Absolute second of the last stepped traffic step (for entity stamps). */
+  stepClockAbs = 0;
   /** Every player intervention, in order: replaying them on the same seed
    * reproduces the session exactly (the deterministic save format). */
   interventions: Array<{ day: number; kind: string; a: number; b: number }> = [];
@@ -415,6 +425,10 @@ export class World {
   sEntity: Int32Array;
   /** Departure retries after waiting in the garage. */
   sDepartTries: Int32Array;
+  /** Retries of the return leg when the street in front is full. */
+  sReturnTries: Int32Array;
+  /** Street parking node occupied by this Sim's car (-1 if none). */
+  sParkedAt: Int32Array;
   /** Absolute minute when the entity physically arrived (diagnostic). */
   sArriveMinute: Int32Array;
   arriveDelaySum = 0;
@@ -540,6 +554,8 @@ export class World {
     this.sStressDest = i32(-1);
     this.sEntity = i32(-1);
     this.sDepartTries = i32();
+    this.sReturnTries = i32();
+    this.sParkedAt = i32(-1);
     this.sArriveMinute = i32(-1);
     this.sJob = i32(-1);
     this.sJobSince = i32();
@@ -1175,10 +1191,12 @@ export class World {
       const hasTraffic = traffic !== null && traffic.listCount > 0;
       if (!hasEvent && !hasTraffic) break;
       const nextEventSec = hasEvent ? Math.max(0, (heap.peekTime() - dayStart) * 60) : MIN_PER_DAY * 60;
-      if (!hasTraffic) sec = nextEventSec;
+      if (!hasTraffic) sec = Math.max(sec, nextEventSec);
       if (hasTraffic && sec < nextEventSec && sec < MIN_PER_DAY * 60) {
+        w.stepClockAbs = dayStart * 60 + sec;
         traffic!.stepSecond(dayStart, sec);
         sec++;
+        if (w.hourHook !== null && sec % 3600 === 0) w.hourHook();
         continue;
       }
       if (hasEvent) {
