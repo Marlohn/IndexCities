@@ -36,7 +36,7 @@ function normalise(lines: string[]): string[] {
     .map((a) => a.join(' '));
 }
 
-test('sleeping pedestrians reproduce the per-second oracle exactly (3 days)', { todo: 'PENDENTE: primeira diferenca na linha 5389 (127519, fim do Sim 735 ausente); nao explicada nas iteracoes guiadas' }, () => {
+test('sleeping pedestrians reproduce the per-second oracle exactly (3 days)', () => {
   const base = runOracle(false, 3);
   const slept = runOracle(true, 3);
   assert.ok(base.lines.length > 100, 'the oracle recorded too little');
@@ -50,7 +50,7 @@ test('sleeping pedestrians reproduce the per-second oracle exactly (3 days)', { 
   assert.equal(slept.hash, base.hash, 'the behaviour hash differs');
 });
 
-test('30 days: the sleeping mode matches the behaviour of the per-second mode', { todo: 'PENDENTE: conclusoes de pedestre diferem em 30 dias' }, () => {
+test('30 days: the sleeping mode matches the behaviour of the per-second mode', () => {
   const measure = (sleep: boolean): { peds: number; cars: number; pop: number; money: number; behavior: number } => {
     const w = new World(
       defaultConfig({ seed: 7, pop: 800, grid: 8, verbose: false, physicalTraffic: true, stress: true }),

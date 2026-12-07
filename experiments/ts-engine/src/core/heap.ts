@@ -9,6 +9,13 @@
  * push-heavy access pattern of this simulation.
  *
  * Time unit is one simulated minute (Int32 handles ~4000 years).
+ *
+ * Events at the same minute are ordered by (Sim, code) before insertion
+ * order. The physical traffic completes entities in a different order
+ * depending on the pedestrian mode (active list vs wake buckets), and the
+ * insertion order alone made the same-minute events run in a different order,
+ * changing the RNG draw sequence. The tie-break makes the event order a
+ * property of the events, not of how they were pushed.
  */
 export class EventHeap {
   t: Int32Array;
@@ -34,6 +41,13 @@ export class EventHeap {
 
   get length(): number {
     return this.size;
+  }
+
+  /** Strict order: time, then Sim, then event code (insertion order last). */
+  private before(t1: number, e1: number, c1: number, t2: number, e2: number, c2: number): boolean {
+    if (t1 !== t2) return t1 < t2;
+    if (e1 !== e2) return e1 < e2;
+    return c1 < c2;
   }
 
   private grow(): void {
@@ -62,7 +76,7 @@ export class EventHeap {
     let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (t[p] <= time) break;
+      if (!this.before(time, ent, code, t[p], e[p], c[p])) break;
       t[i] = t[p];
       e[i] = e[p];
       c[i] = c[p];
@@ -100,8 +114,8 @@ export class EventHeap {
     while (i < half) {
       let child = i * 2 + 1;
       const right = child + 1;
-      if (right < last && t[right] < t[child]) child = right;
-      if (t[child] >= lt) break;
+      if (right < last && this.before(t[right], e[right], c[right], t[child], e[child], c[child])) child = right;
+      if (!this.before(t[child], e[child], c[child], lt, le, lc)) break;
       t[i] = t[child];
       e[i] = e[child];
       c[i] = c[child];

@@ -67,7 +67,7 @@ export class EntityTraffic {
   pedListCount = 0;
   /** Equivalence work: with sleepPeds pedestrians sleep in wake buckets; the
    * oracle records every pedestrian decision so both modes can be compared. */
-  sleepPeds = false;
+  sleepPeds = true;
   pedOracle = false;
   oracleLines: string[] = [];
   /** Event trail per Sim: ent code minute ver loopSec stepClock carList pedList. */
@@ -131,6 +131,9 @@ export class EntityTraffic {
   lightSum = 0;
   noParkSum = 0;
   carCompleted = 0;
+  /** Completed pedestrian trips and their total blocks (diagnostic). */
+  pedTrips = 0;
+  pedBlocks = 0;
 
   // Metrics.
   peakActive = 0;
@@ -612,6 +615,10 @@ export class EntityTraffic {
       this.queueSum += this.eQueue[e];
       this.lightSum += this.eLight[e];
       this.noParkSum += this.eNoPark[e];
+    } else {
+      // Walking distance: one block per route lane, WALK_SECONDS per block.
+      this.pedTrips++;
+      this.pedBlocks += this.routeLen[e];
     }
     this.sumTripSec += Math.max(0, abs - this.start[e]);
     if (sim >= 0) {
@@ -772,7 +779,10 @@ export class EntityTraffic {
     let pedSum = 0;
     for (let k = 0; k < this.pedListCount; k++) {
       const e = this.pedList[k];
-      pedSum = (pedSum + Math.imul(this.sim[e] + 1, 31) + this.idx[e] * 7 + this.pedWalking[e]) >>> 0;
+      // Walking is an observable state, not a representation detail: the
+      // per-second loop keeps it in `slot`, the sleeping mode in pedWalking.
+      const walking = this.pedWalking[e] === 1 || this.slot[e] > 0 ? 1 : 0;
+      pedSum = (pedSum + Math.imul(this.sim[e] + 1, 31) + this.idx[e] * 7 + walking) >>> 0;
     }
     mix(pedSum);
     let carSum = 0;

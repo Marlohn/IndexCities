@@ -1270,6 +1270,9 @@ export class World {
         continue;
       }
       sec = nextEventSec;
+      // No traffic step ran up to this second: keep the clock honest so the
+      // next event sees the same "last processed second" as the base loop.
+      w.stepClockAbs = dayStart * 60 + sec - 1;
     }
 
     finishDay(w, dayStart);

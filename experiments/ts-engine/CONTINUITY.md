@@ -129,6 +129,41 @@ Arquivos de resultado citados no relatório ficam em `tmp/` (não versionado):
 - **Acumulação de entidades (07/12, causa medida)**: a semente 7 roda 60 dias sem travar (~30 mil eventos/dia, nenhum laço), mas as entidades ativas crescem de 74 para ~4.100 porque as viagens não concluídas persistem, e o custo por dia sobe de 140 ms para 6,7–12,5 s. A hipótese de "laço infinito de eventos" foi REFUTADA pela medição. Consequência: 80 anos a ~10 s/dia ≈ 9 dias de cálculo. É o bloqueio central de desempenho. Os retries são limitados (6 × 10 min) e os testes existentes já exigem `sEvMin > now` (nenhum reagendamento para o passado).
 - **Bissecção por commit (07/12)**: o acúmulo **já existe no commit-base** da integração (`ba11c19`: 2.866 presos, 2.049 ms no dia 30) — não é regressão das mudanças recentes (`c0ed00e`: 3.982/7.583; `91dc953`: 3.881/12.182). A medição anterior de "0 presos" não se reproduz com amostragem consistente: aquele teste dava 3 h de passo extras a cada dia (90 h simuladas a mais em 30 dias).
 
+## Equivalência do pedestre dorminhoco (07/12/2026)
+
+- **Objetivo**: `sleepPeds` (pedestre processado só nos baldes de despertar) tem de
+  reproduzir o modo base (`sleepPeds=false`). Motivo: em 5 anos o custo por dia
+  cresce de ~490 para ~1.190 ms e o passo por segundo dos pedestres é 74% da CPU.
+- **Hipótese confirmada**: pedestres que concluem no mesmo segundo concluem em
+  ordem diferente (lista no base, balde FIFO no dorminhoco); `complete()` agenda
+  ARRIVE e o heap desempatava eventos do mesmo minuto pela ordem de inserção, o
+  que mudava a sequência de sorteios. Primeira diferença de inserção no minuto
+  740 (antes do 2122 do relato): mesmos 5 eventos do minuto em ordem trocada.
+- **Correção**: desempate determinístico do heap por `(minuto, Sim, código)` e só
+  depois a ordem de inserção (`src/core/heap.ts`). Isso muda o comportamento do
+  modo base: **nova linha de base**, 30 dias, semente 7, 800 Sims, grade 8,
+  físico, stress: pedestres concluídos **14.098**, carros **22.599**,
+  população **852**, dinheiro **107.610.082,35**, `behaviorHash`
+  **2.114.468.949**, 7 entidades ativas. Linha anterior (antes do desempate):
+  14.092 / 22.604 / 855 / 107.610.082,31 / 2.467.413.017. Motivo da mudança: a
+  ordem de eventos do mesmo minuto passou a ser propriedade dos eventos, não da
+  ordem em que foram empilhados.
+- **Ajustes de medição**: `stepClockAbs` atualizado quando o laço pula direto
+  para o próximo evento (antes ficava velho e o oráculo gravava um horário de
+  spawn falso; nenhum efeito no comportamento); `behaviorHash` passou a ler
+  "andando" como estado observável (`pedWalking` ou `slot>0`) em vez do detalhe
+  interno de cada modo.
+- **Prova**: oráculo chaveado por Sim + sequência de viagem, comparado como
+  CONJUNTOS: 0 linhas exclusivas em 2 dias (9.467 linhas) e em 30 dias (130.330
+  linhas). Em 30 dias os dois modos dão os mesmos concluídos, carros, população,
+  dinheiro e `behaviorHash`. O `sleepPeds` agora é o padrão e os dois testes de
+  equivalência são permanentes (sem `todo`).
+- **Medição de 1 ano (grade 18, semente 7, 10 mil Sims, físico+stress)**:
+  **387 ms/dia**, **526 entidades ativas às 03:00**, 3.667.730 pedestres
+  concluídos, 1.598.202 carros concluídos, população 10.253. Tarefa a pé média:
+  **11,29 quarteirões ≈ 52,7 min andando** (cada quarteirão = 280 s). O run de 80
+  anos em `tmp/g18_s7_80y.txt` não foi tocado.
+
 ## Principal bloqueio
 
 Lacuna de fidelidade: o motor é um núcleo headless com sistemas reais
