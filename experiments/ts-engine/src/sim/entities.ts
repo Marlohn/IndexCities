@@ -75,6 +75,7 @@ export class EntityTraffic {
   segStart: Int32Array;
   wakeAt: Int32Array;
   bucketHead: Int32Array;
+  bucketTail: Int32Array;
   wakePrev: Int32Array;
   wakeNext: Int32Array;
   inBucket: Uint8Array;
@@ -204,6 +205,7 @@ export class EntityTraffic {
     this.segStart = new Int32Array(ENTITY_CAP);
     this.wakeAt = new Int32Array(ENTITY_CAP);
     this.bucketHead = new Int32Array(86400).fill(-1);
+    this.bucketTail = new Int32Array(86400).fill(-1);
     this.wakePrev = new Int32Array(ENTITY_CAP).fill(-1);
     this.wakeNext = new Int32Array(ENTITY_CAP).fill(-1);
     this.inBucket = new Uint8Array(ENTITY_CAP);
@@ -635,6 +637,7 @@ export class EntityTraffic {
     if (this.lastDayStart === dayStart) return;
     this.lastDayStart = dayStart;
     this.bucketHead.fill(-1);
+    this.bucketTail.fill(-1);
     this.inBucket.fill(0);
     this.nextBucket = 86400;
     for (let k = 0; k < this.pedListCount; k++) {
@@ -647,10 +650,12 @@ export class EntityTraffic {
   private insertBucket(e: number, b: number): void {
     if (b < 0 || b >= 86400) return;
     this.inBucket[e] = 1;
-    this.wakePrev[e] = -1;
-    this.wakeNext[e] = this.bucketHead[b];
-    if (this.bucketHead[b] >= 0) this.wakePrev[this.bucketHead[b]] = e;
-    this.bucketHead[b] = e;
+    // Append at the tail: FIFO keeps the insertion order (rule e).
+    this.wakeNext[e] = -1;
+    this.wakePrev[e] = this.bucketTail[b];
+    if (this.bucketTail[b] >= 0) this.wakeNext[this.bucketTail[b]] = e;
+    else this.bucketHead[b] = e;
+    this.bucketTail[b] = e;
     if (b < this.nextBucket) this.nextBucket = b;
   }
 
@@ -662,6 +667,7 @@ export class EntityTraffic {
     if (p >= 0) this.wakeNext[p] = n;
     else if (b >= 0 && b < 86400) this.bucketHead[b] = n;
     if (n >= 0) this.wakePrev[n] = p;
+    else if (b >= 0 && b < 86400) this.bucketTail[b] = p;
     this.wakePrev[e] = -1;
     this.wakeNext[e] = -1;
     this.inBucket[e] = 0;

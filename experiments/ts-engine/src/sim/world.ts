@@ -1200,7 +1200,10 @@ export class World {
     // Interleave the minute-based events with the 1-second physical traffic.
     // Seconds are only stepped while at least one entity is on the network:
     // empty stretches jump straight to the next event.
-    w.stepClockAbs = dayStart * 60;
+    // stepClockAbs is the last second the base loop would have processed. In
+    // sleep mode the loop jumps, so on every jump with pedestrians present it
+    // is set to (target second - 1), exactly what the per-second loop saw.
+    w.stepClockAbs = dayStart * 60 - 1;
     if (w.traffic) w.traffic.beginDay(dayStart);
     let sec = 0;
     for (;;) {
@@ -1249,6 +1252,7 @@ export class World {
           // Never jump past the next event: it must run in its exact second,
           // before that second's traffic step.
           sec = Math.min(activity, nextEventSec);
+          w.stepClockAbs = dayStart * 60 + sec - 1;
           if (sec === nextEventSec) continue;
         }
         w.stepClockAbs = dayStart * 60 + sec;
