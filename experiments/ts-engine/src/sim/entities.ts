@@ -72,6 +72,8 @@ export class EntityTraffic {
   oracleLines: string[] = [];
   /** Event trail per Sim: ent code minute ver loopSec stepClock carList pedList. */
   evTrail: string[] = [];
+  /** Handler decisions for the traced Sim (depart/home). */
+  handlerTrail: string[] = [];
   lastPedLogged: Int8Array;
   pedWalking: Uint8Array;
   segStart: Int32Array;

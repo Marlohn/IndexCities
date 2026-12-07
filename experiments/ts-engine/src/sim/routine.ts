@@ -147,6 +147,14 @@ export function depart(w: World, i: number, now: number): void {
   // out since the day was planned, the Sim takes the bus.
   if (mode === MODE.CAR) w.carAttempts++;
   const actualMode = mode === MODE.CAR && !useFuel(w, i) ? MODE.BUS : mode;
+  const trace = w.traffic !== null && w.traffic.pedOracle && i === 62;
+  if (trace) {
+    const old = w.sEntity[i];
+    w.traffic!.handlerTrail.push(
+      `depart sim ${i} now ${now} mode ${mode} actual ${actualMode} sEntity ${old} ` +
+        `oldActive ${old >= 0 ? w.traffic!.active[old] : -1} oldWalking ${old >= 0 ? w.traffic!.pedWalking[old] : -1}`,
+    );
+  }
   if (mode === MODE.CAR && actualMode !== MODE.CAR) w.carFallbacks++;
   if (w.cfg.physicalTraffic && w.traffic) {
     // The trip is an entity: it occupies a lane slot (car) or the sidewalk
@@ -184,6 +192,7 @@ export function depart(w: World, i: number, now: number): void {
     w.sTripArrive[i] = now + Math.ceil(est);
     w.sTripBack[i] = w.sShiftEnd[i];
     w.sTripMode[i] = actualMode;
+    if (trace) w.traffic!.handlerTrail.push(`  spawn ret ${e} kind ${kind}`);
     return;
   }
   const trip = takeTrip(w, origin, dest, now, actualMode);
@@ -408,6 +417,14 @@ export function home(w: World, i: number, now: number): void {
   const from = w.sPos[i] >= 0 ? w.sPos[i] : origin;
   if (from !== origin) {
     if (w.cfg.physicalTraffic && w.traffic) {
+      const traceH = w.traffic.pedOracle && i === 62;
+      if (traceH) {
+        const oldH = w.sEntity[i];
+        w.traffic.handlerTrail.push(
+          `home sim ${i} now ${now} from ${from} origin ${origin} sEntity ${oldH} ` +
+            `oldActive ${oldH >= 0 ? w.traffic.active[oldH] : -1} oldWalking ${oldH >= 0 ? w.traffic.pedWalking[oldH] : -1}`,
+        );
+      }
       w.diagDepart[2 * 96 + (((now % MIN_PER_DAY) / 15) | 0)]++;
       if (w.sParkedAt[i] >= 0) { w.traffic.parking[w.sParkedAt[i]]--; w.sParkedAt[i] = -1; }
       // The return leg is an entity too; HOME runs again when it arrives.
