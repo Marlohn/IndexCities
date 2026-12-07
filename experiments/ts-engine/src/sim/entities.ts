@@ -65,6 +65,23 @@ export class EntityTraffic {
   carListCount = 0;
   pedList: Int32Array;
   pedListCount = 0;
+  /** Equivalence work: with sleepPeds pedestrians sleep in wake buckets; the
+   * oracle records every pedestrian decision so both modes can be compared. */
+  sleepPeds = false;
+  pedOracle = false;
+  oracleLines: string[] = [];
+  lastPedLogged: Int8Array;
+  pedWalking: Uint8Array;
+  segStart: Int32Array;
+  wakeAt: Int32Array;
+  bucketHead: Int32Array;
+  wakePrev: Int32Array;
+  wakeNext: Int32Array;
+  inBucket: Uint8Array;
+  pedPos: Int32Array;
+  nextBucket = 0;
+  lastAbs = 0;
+  lastDayStart = -1;
   /** Total active entities (compatibility for the tests). */
   get listCount(): number {
     return this.carListCount + this.pedListCount;
@@ -182,6 +199,15 @@ export class EntityTraffic {
     this.next = new Int32Array(ENTITY_CAP);
     this.carList = new Int32Array(ENTITY_CAP);
     this.pedList = new Int32Array(ENTITY_CAP);
+    this.lastPedLogged = new Int8Array(ENTITY_CAP).fill(-1);
+    this.pedWalking = new Uint8Array(ENTITY_CAP);
+    this.segStart = new Int32Array(ENTITY_CAP);
+    this.wakeAt = new Int32Array(ENTITY_CAP);
+    this.bucketHead = new Int32Array(86400).fill(-1);
+    this.wakePrev = new Int32Array(ENTITY_CAP).fill(-1);
+    this.wakeNext = new Int32Array(ENTITY_CAP).fill(-1);
+    this.inBucket = new Uint8Array(ENTITY_CAP);
+    this.pedPos = new Int32Array(ENTITY_CAP);
     this.routePool = new Int32Array(ENTITY_CAP * ROUTE_STRIDE);
     this.stuck = new Int32Array(ENTITY_CAP);
     this.rerouted = new Uint8Array(ENTITY_CAP);
@@ -283,7 +309,23 @@ export class EntityTraffic {
       this.slot[k] = s0;
     }
     if (kind === EKIND.CAR) this.carList[this.carListCount++] = k;
-    else this.pedList[this.pedListCount++] = k;
+    else {
+      this.pedPos[k] = this.pedListCount;
+      this.pedList[this.pedListCount++] = k;
+      this.lastPedLogged[k] = -1;
+      this.pedWalking[k] = 0;
+      this.inBucket[k] = 0;
+      this.wakePrev[k] = -1;
+      this.wakeNext[k] = -1;
+      this.oracle(k, w.stepClockAbs, 'spawn', 0, true);
+      if (this.sleepPeds && this.lastDayStart >= 0) {
+        // First light check in the very second of the spawn (rule a). The
+        // event ran before that second was stepped, so the last stepped
+        // second is one behind: the wake goes to stepClockAbs + 1.
+        this.wakeAt[k] = w.stepClockAbs + 1;
+        this.insertBucket(k, w.stepClockAbs + 1 - this.lastDayStart);
+      }
+    }
     this.spawned++;
     this.entries++;
     return k;
@@ -417,25 +459,49 @@ export class EntityTraffic {
         }
       } else {
         // Pedestrian: crosses only on the walk signal, then walks a block.
-        if (this.idx[e] === idx && this.slot[e] === 0 && !this.green(this.laneFrom[lane], lane, sec)) {
-          this.blockedSeconds++;
-        } else {
-          this.slot[e] += 1;
-          if (this.slot[e] >= WALK_SECONDS) {
-            this.slot[e] = 0;
-            this.idx[e] = idx + 1;
-            if (idx + 1 >= len) {
-              this.completedFoot++;
-              this.complete(e, this.dest[e], abs, sec);
-              this.pedListCount--;
-              this.pedList[k] = this.pedList[this.pedListCount];
-              continue;
-            }
+        if (this.sleepPeds) {
+          // Processed by the wake buckets, not every second.
+          k++;
+          continue;
+        }
+        if (this.idx[e] === idx && this.slot[e] === 0) {
+          const g = this.green(this.laneFrom[lane], lane, sec);
+          this.oracle(e, abs, g ? 'verde' : 'vermelho', idx, true);
+          if (!g) {
+            this.blockedSeconds++;
+            k++;
+            continue;
+          }
+        }
+        this.slot[e] += 1;
+        if (this.slot[e] >= WALK_SECONDS) {
+          this.oracle(e, abs, 'fim', idx, true);
+          this.slot[e] = 0;
+          this.idx[e] = idx + 1;
+          if (idx + 1 >= len) {
+            this.oracle(e, abs, 'conclusao', idx, true);
+            this.completedFoot++;
+            this.complete(e, this.dest[e], abs, sec);
+            this.pedListCount--;
+            this.pedList[k] = this.pedList[this.pedListCount];
+            continue;
           }
         }
       }
       k++;
       }
+    }
+    this.lastAbs = abs;
+    if (this.sleepPeds) {
+      this.rebuildDay(dayStart, sec);
+      // Pedestrians waking this second, after the cars (rule e).
+      for (let e = this.bucketHead[sec]; e >= 0; ) {
+        const nx = this.wakeNext[e];
+        this.bucketRemove(e);
+        this.processPed(e, dayStart, sec);
+        e = nx;
+      }
+      while (this.nextBucket < 86400 && this.bucketHead[this.nextBucket] < 0) this.nextBucket++;
     }
     if (this.listCount > this.peakActive) this.peakActive = this.listCount;
   }
@@ -548,6 +614,111 @@ export class EntityTraffic {
     this.release(e);
   }
 
+  /** Records one pedestrian decision line for the equivalence oracle. */
+  private oracle(e: number, abs: number, what: string, idx: number, ok: boolean): void {
+    if (!this.pedOracle || !ok) return;
+    if (what === 'vermelho') {
+      if (this.lastPedLogged[e] === 0) return;
+      this.lastPedLogged[e] = 0;
+    }
+    this.oracleLines.push(`${abs} ${e} ${this.sim[e]} ${what} ${idx}`);
+  }
+
+  /** Prepares the day's wake buckets (called at the start of each day). */
+  beginDay(dayStart: number): void {
+    if (!this.sleepPeds) return;
+    this.rebuildDay(dayStart, 0);
+  }
+
+  /** Rebuilds the day's wake buckets once, at the first step of the day. */
+  private rebuildDay(dayStart: number, sec: number): void {
+    if (this.lastDayStart === dayStart) return;
+    this.lastDayStart = dayStart;
+    this.bucketHead.fill(-1);
+    this.inBucket.fill(0);
+    this.nextBucket = 86400;
+    for (let k = 0; k < this.pedListCount; k++) {
+      const e = this.pedList[k];
+      const b = Math.max(sec, this.wakeAt[e] - dayStart);
+      if (b < 86400) this.insertBucket(e, b);
+    }
+  }
+
+  private insertBucket(e: number, b: number): void {
+    if (b < 0 || b >= 86400) return;
+    this.inBucket[e] = 1;
+    this.wakePrev[e] = -1;
+    this.wakeNext[e] = this.bucketHead[b];
+    if (this.bucketHead[b] >= 0) this.wakePrev[this.bucketHead[b]] = e;
+    this.bucketHead[b] = e;
+    if (b < this.nextBucket) this.nextBucket = b;
+  }
+
+  private bucketRemove(e: number): void {
+    if (this.inBucket[e] === 0) return;
+    const b = this.wakeAt[e] - this.lastDayStart;
+    const p = this.wakePrev[e];
+    const n = this.wakeNext[e];
+    if (p >= 0) this.wakeNext[p] = n;
+    else if (b >= 0 && b < 86400) this.bucketHead[b] = n;
+    if (n >= 0) this.wakePrev[n] = p;
+    this.wakePrev[e] = -1;
+    this.wakeNext[e] = -1;
+    this.inBucket[e] = 0;
+  }
+
+  /** Earliest second of the day with pending pedestrian activity, or 86400. */
+  nextWakeOffset(): number {
+    let b = this.nextBucket;
+    while (b < 86400 && this.bucketHead[b] < 0) b++;
+    this.nextBucket = b;
+    return b;
+  }
+
+  /**
+   * One pedestrian at the second the old loop would have changed it:
+   * green at c: walks the block, ends at c+279, next check at c+280;
+   * red at c: waits for the next phase boundary (next green computed
+   * analytically, respecting the midnight phase reset);
+   * block end: idx advances; complete if the route is over.
+   */
+  private processPed(e: number, dayStart: number, sec: number): void {
+    const abs = dayStart * 60 + sec;
+    const base = this.routeBase[e];
+    const len = this.routeLen[e];
+    const lane = this.routePool[base + this.idx[e]];
+    if (this.pedWalking[e] === 1) {
+      this.oracle(e, abs, 'fim', this.idx[e], true);
+      this.idx[e] = this.idx[e] + 1;
+      this.pedWalking[e] = 0;
+      if (this.idx[e] >= len) {
+        this.oracle(e, abs, 'conclusao', this.idx[e] - 1, true);
+        this.completedFoot++;
+        const p = this.pedPos[e];
+        const last = this.pedList[--this.pedListCount];
+        this.pedList[p] = last;
+        this.pedPos[last] = p;
+        this.complete(e, this.dest[e], abs, sec);
+        return;
+      }
+      this.wakeAt[e] = abs + 1;
+      this.insertBucket(e, sec + 1);
+      return;
+    }
+    if (!this.green(this.laneFrom[lane], lane, sec)) {
+      this.oracle(e, abs, 'vermelho', this.idx[e], true);
+      const b = (Math.floor(sec / LIGHT_HALF) + 1) * LIGHT_HALF;
+      this.wakeAt[e] = dayStart * 60 + b;
+      if (b < 86400) this.insertBucket(e, b);
+      return;
+    }
+    this.oracle(e, abs, 'verde', this.idx[e], true);
+    this.pedWalking[e] = 1;
+    this.segStart[e] = abs - 1;
+    this.wakeAt[e] = abs + 279;
+    this.insertBucket(e, sec + 279);
+  }
+
   /** Deterministic fingerprint of the entity state. */
   stateHash(): number {
     let h = 2166136261;
@@ -569,7 +740,13 @@ export class EntityTraffic {
       const e = this.pedList[k];
       mix(e);
       mix(this.idx[e]);
-      mix(this.slot[e]);
+      // Sleeping pedestrians derive the observable slot on demand: it must
+      // equal the value the per-second loop would have stored.
+      const slot =
+        this.sleepPeds && this.pedWalking[e] === 1
+          ? (((this.lastAbs - this.segStart[e]) % WALK_SECONDS) + WALK_SECONDS) % WALK_SECONDS
+          : this.slot[e];
+      mix(slot);
     }
     for (let n = 0; n < this.parking.length; n++) mix(this.parking[n]);
     return h >>> 0;

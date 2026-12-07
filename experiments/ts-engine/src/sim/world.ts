@@ -1200,22 +1200,20 @@ export class World {
     // Interleave the minute-based events with the 1-second physical traffic.
     // Seconds are only stepped while at least one entity is on the network:
     // empty stretches jump straight to the next event.
+    w.stepClockAbs = dayStart * 60;
+    if (w.traffic) w.traffic.beginDay(dayStart);
     let sec = 0;
     for (;;) {
       const hasEvent = heap.peekTime() < dayEnd;
       const traffic = w.traffic;
-      const hasTraffic = traffic !== null && traffic.listCount > 0;
-      if (!hasEvent && !hasTraffic) break;
+      const cars = traffic !== null && traffic.carListCount > 0;
+      const pedsEverySecond = traffic !== null && !traffic.sleepPeds && traffic.pedListCount > 0;
+      const wake = traffic !== null && traffic.sleepPeds ? traffic.nextWakeOffset() : 86400;
+      const activity = sec >= MIN_PER_DAY * 60 ? Infinity : cars || pedsEverySecond ? sec : wake < 86400 ? wake : Infinity;
+      if (!hasEvent && activity === Infinity) break;
       const nextEventSec = hasEvent ? Math.max(0, (heap.peekTime() - dayStart) * 60) : MIN_PER_DAY * 60;
-      if (!hasTraffic) sec = Math.max(sec, nextEventSec);
-      if (hasTraffic && sec < nextEventSec && sec < MIN_PER_DAY * 60) {
-        w.stepClockAbs = dayStart * 60 + sec;
-        traffic!.stepSecond(dayStart, sec);
-        sec++;
-        if (w.hourHook !== null) w.hourHook();
-        continue;
-      }
-      if (hasEvent) {
+      // Events of this second run before its traffic step (spawn rule a).
+      if (hasEvent && nextEventSec <= sec) {
         heap.pop();
         const t = heap.outT;
         const ent = heap.outEnt;
@@ -1246,14 +1244,20 @@ export class World {
         else routineEvent(w, ent, t, code);
         continue;
       }
-      // Traffic only, after the last event of the day: keep stepping until the
-      // day ends; the entities persist into the next day.
-      if (hasTraffic && sec < MIN_PER_DAY * 60) {
+      if (activity !== Infinity) {
+        if (sec < activity) {
+          // Never jump past the next event: it must run in its exact second,
+          // before that second's traffic step.
+          sec = Math.min(activity, nextEventSec);
+          if (sec === nextEventSec) continue;
+        }
+        w.stepClockAbs = dayStart * 60 + sec;
         traffic!.stepSecond(dayStart, sec);
         sec++;
-      } else {
-        break;
+        if (w.hourHook !== null) w.hourHook();
+        continue;
       }
+      sec = nextEventSec;
     }
 
     finishDay(w, dayStart);
