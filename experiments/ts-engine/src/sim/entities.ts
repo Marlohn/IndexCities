@@ -59,8 +59,16 @@ export class EntityTraffic {
   code: Int32Array;
   freeHead = -1;
   next: Int32Array;
-  list: Int32Array;
-  listCount = 0;
+  /** Separate active lists: cars and pedestrians never share an index order,
+   * so the two systems cannot perturb each other's processing order. */
+  carList: Int32Array;
+  carListCount = 0;
+  pedList: Int32Array;
+  pedListCount = 0;
+  /** Total active entities (compatibility for the tests). */
+  get listCount(): number {
+    return this.carListCount + this.pedListCount;
+  }
   routePool: Int32Array;
   /** Consecutive blocked seconds per entity (drives rerouting). */
   stuck: Int32Array;
@@ -172,7 +180,8 @@ export class EntityTraffic {
     this.dest = new Int32Array(ENTITY_CAP);
     this.code = new Int32Array(ENTITY_CAP);
     this.next = new Int32Array(ENTITY_CAP);
-    this.list = new Int32Array(ENTITY_CAP);
+    this.carList = new Int32Array(ENTITY_CAP);
+    this.pedList = new Int32Array(ENTITY_CAP);
     this.routePool = new Int32Array(ENTITY_CAP * ROUTE_STRIDE);
     this.stuck = new Int32Array(ENTITY_CAP);
     this.rerouted = new Uint8Array(ENTITY_CAP);
@@ -209,7 +218,6 @@ export class EntityTraffic {
     this.routeLen[k] = 0;
     this.idx[k] = 0;
     this.slot[k] = 0;
-    this.list[this.listCount++] = k;
     return k;
   }
 
@@ -257,7 +265,6 @@ export class EntityTraffic {
       cur = a === cur ? b : a;
     }
     if (cur !== dest) {
-      this.listCount--;
       this.release(k);
       return -1;
     }
@@ -268,7 +275,6 @@ export class EntityTraffic {
       let s0 = 0;
       while (s0 < CAP && this.laneSlots[lane0 * CAP + s0] === 1) s0++;
       if (s0 >= CAP) {
-        this.listCount--;
         this.release(k);
         // -2: the street in front is full (the driver waits in the garage).
         return -2;
@@ -276,6 +282,8 @@ export class EntityTraffic {
       this.laneSlots[lane0 * CAP + s0] = 1;
       this.slot[k] = s0;
     }
+    if (kind === EKIND.CAR) this.carList[this.carListCount++] = k;
+    else this.pedList[this.pedListCount++] = k;
     this.spawned++;
     this.entries++;
     return k;
@@ -296,8 +304,12 @@ export class EntityTraffic {
     const abs = this.absSecond(dayStart, sec);
     this.secondsStepped++;
     this.entityIters += this.listCount;
-    for (let k = 0; k < this.listCount; ) {
-      const e = this.list[k];
+    // Two independent passes: cars first, then pedestrians. Each list has its
+    // own order and count, so one system cannot perturb the other.
+    for (let pass = 0; pass < 2; pass++) {
+      const list = pass === 0 ? this.carList : this.pedList;
+      for (let k = 0; k < (pass === 0 ? this.carListCount : this.pedListCount); ) {
+      const e = list[k];
       this.eVisits[e]++;
       if (this.eFirstVisit[e] < 0) this.eFirstVisit[e] = abs;
       if (this.eLastVisit[e] >= 0) {
@@ -366,8 +378,8 @@ export class EntityTraffic {
             this.completedGarage++;
             slots[here] = 0;
             this.complete(e, d, abs, sec);
-            this.listCount--;
-            this.list[k] = this.list[this.listCount];
+            this.carListCount--;
+            this.carList[k] = this.carList[this.carListCount];
             continue;
           }
           if (this.parking[d] < PARK_SPOTS) {
@@ -376,8 +388,8 @@ export class EntityTraffic {
             if (sim >= 0) w.sParkedAt[sim] = d;
             slots[here] = 0;
             this.complete(e, d, abs, sec);
-            this.listCount--;
-            this.list[k] = this.list[this.listCount];
+            this.carListCount--;
+            this.carList[k] = this.carList[this.carListCount];
             continue;
           }
         }
@@ -415,14 +427,15 @@ export class EntityTraffic {
             if (idx + 1 >= len) {
               this.completedFoot++;
               this.complete(e, this.dest[e], abs, sec);
-              this.listCount--;
-              this.list[k] = this.list[this.listCount];
+              this.pedListCount--;
+              this.pedList[k] = this.pedList[this.pedListCount];
               continue;
             }
           }
         }
       }
       k++;
+      }
     }
     if (this.listCount > this.peakActive) this.peakActive = this.listCount;
   }
@@ -543,8 +556,17 @@ export class EntityTraffic {
       h = Math.imul(h, 16777619);
     };
     for (let s = 0; s < this.laneSlots.length; s++) mix(this.laneSlots[s]);
-    for (let k = 0; k < this.listCount; k++) {
-      const e = this.list[k];
+    // Cars then pedestrians, each list in its own order. The hash changes with
+    // the split because the mixing order changed - a new baseline, not a
+    // behaviour change (documented in the continuity record).
+    for (let k = 0; k < this.carListCount; k++) {
+      const e = this.carList[k];
+      mix(e);
+      mix(this.idx[e]);
+      mix(this.slot[e]);
+    }
+    for (let k = 0; k < this.pedListCount; k++) {
+      const e = this.pedList[k];
       mix(e);
       mix(this.idx[e]);
       mix(this.slot[e]);

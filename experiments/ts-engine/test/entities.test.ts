@@ -35,7 +35,7 @@ test('entities are neither lost nor duplicated', () => {
     occupied += t.laneSlots[s];
   }
   let cars = 0;
-  for (let k = 0; k < t.listCount; k++) if (t.kind[t.list[k]] === 0) cars++;
+  for (let k = 0; k < t.carListCount; k++) if (t.kind[t.carList[k]] === 0) cars++;
   assert.equal(occupied, cars, 'slot occupancy does not match active cars');
 });
 
