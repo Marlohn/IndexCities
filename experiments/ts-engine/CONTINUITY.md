@@ -173,6 +173,16 @@ Arquivos de resultado citados no relatório ficam em `tmp/` (não versionado):
   `sleepPeds=true` **104 ms/dia** (contagens e hash idênticos entre os dois
   últimos). Perfil do dorminhoco (30 dias): `stepSecond` ainda 72,8% do tempo
   antes da otimização; depois dela, nova medição pendente.
+- **Estouro de Int32 em 68 anos (07/12)**: os campos de segundos absolutos do
+  trânsito em `entities.ts` (`start`, `segStart`, `wakeAt`, `eFirstVisit`,
+  `eLastVisit`, `eMaxGapStart`) viraram `Float64Array`. Depois de 2^31 s eles
+  ficavam negativos e a viagem passava a durar ~71,5 milhões de minutos. Os
+  campos de MINUTOS absolutos em `world.ts` continuam `Int32` de propósito: 80
+  anos são 31,5 milhões de minutos e o limite só chega perto dos 4.000 anos.
+  Teste de regressão `test/clock-overflow.test.ts`: mundo saltado para o dia
+  24.860 roda 3 dias com durações normais e oráculo de conjuntos sem diferença;
+  no código antigo ele falha (duração medida de 4.294.967.578 s). Linha de base
+  de 30 e 365 dias inalterada (hashes 2.114.468.949 e 3.627.790.825).
 - **Medição de 1 ano (grade 18, semente 7, 10 mil Sims, físico+stress), feita
   antes destas correções**: 387 ms/dia; o valor de "526 ativas às 03:00" está
   ERRADO (o script misturava minuto com segundo e amostrava perto da meia-noite;

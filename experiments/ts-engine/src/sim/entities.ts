@@ -53,7 +53,7 @@ export class EntityTraffic {
   routeLen: Int32Array;
   idx: Int32Array;
   slot: Int32Array;
-  start: Int32Array;
+  start: Float64Array;
   dest: Int32Array;
   /** Event code to schedule when this entity arrives (ARRIVE or HOME). */
   code: Int32Array;
@@ -78,8 +78,8 @@ export class EntityTraffic {
   /** Per-Sim trip sequence for the oracle key (entity numbers are labels). */
   simTripSeq: Int32Array;
   pedWalking: Uint8Array;
-  segStart: Int32Array;
-  wakeAt: Int32Array;
+  segStart: Float64Array;
+  wakeAt: Float64Array;
   bucketHead: Int32Array;
   bucketTail: Int32Array;
   wakePrev: Int32Array;
@@ -157,10 +157,10 @@ export class EntityTraffic {
   /** Per-entity visit bookkeeping: how often the step loop reached it, and
    * the largest gap between two visits (diagnostic). */
   eVisits: Int32Array;
-  eFirstVisit: Int32Array;
-  eLastVisit: Int32Array;
+  eFirstVisit: Float64Array;
+  eLastVisit: Float64Array;
   eMaxGap: Int32Array;
-  eMaxGapStart: Int32Array;
+  eMaxGapStart: Float64Array;
   /** Sum of the entity's own trip seconds, to compare with the Sim's clock. */
   sumTripSec = 0;
   /** Profile: seconds stepped and entity-iterations. */
@@ -194,10 +194,10 @@ export class EntityTraffic {
     this.laneSlots = new Uint8Array(this.lanes * CAP);
     this.laneWait = new Int32Array(this.lanes);
     this.eVisits = new Int32Array(ENTITY_CAP);
-    this.eFirstVisit = new Int32Array(ENTITY_CAP).fill(-1);
-    this.eLastVisit = new Int32Array(ENTITY_CAP).fill(-1);
+    this.eFirstVisit = new Float64Array(ENTITY_CAP).fill(-1);
+    this.eLastVisit = new Float64Array(ENTITY_CAP).fill(-1);
     this.eMaxGap = new Int32Array(ENTITY_CAP);
-    this.eMaxGapStart = new Int32Array(ENTITY_CAP);
+    this.eMaxGapStart = new Float64Array(ENTITY_CAP);
     this.parking = new Int32Array(w.nodeCount);
 
     this.active = new Uint8Array(ENTITY_CAP);
@@ -207,7 +207,7 @@ export class EntityTraffic {
     this.routeLen = new Int32Array(ENTITY_CAP);
     this.idx = new Int32Array(ENTITY_CAP);
     this.slot = new Int32Array(ENTITY_CAP);
-    this.start = new Int32Array(ENTITY_CAP);
+    this.start = new Float64Array(ENTITY_CAP);
     this.dest = new Int32Array(ENTITY_CAP);
     this.code = new Int32Array(ENTITY_CAP);
     this.next = new Int32Array(ENTITY_CAP);
@@ -216,8 +216,8 @@ export class EntityTraffic {
     this.lastPedLogged = new Int8Array(ENTITY_CAP).fill(-1);
     this.simTripSeq = new Int32Array(this.w.cfg.simCapacity);
     this.pedWalking = new Uint8Array(ENTITY_CAP);
-    this.segStart = new Int32Array(ENTITY_CAP);
-    this.wakeAt = new Int32Array(ENTITY_CAP);
+    this.segStart = new Float64Array(ENTITY_CAP);
+    this.wakeAt = new Float64Array(ENTITY_CAP);
     this.bucketHead = new Int32Array(86400).fill(-1);
     this.bucketTail = new Int32Array(86400).fill(-1);
     this.wakePrev = new Int32Array(ENTITY_CAP).fill(-1);
