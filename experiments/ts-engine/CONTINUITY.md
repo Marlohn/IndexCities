@@ -190,6 +190,29 @@ Arquivos de resultado citados no relatório ficam em `tmp/` (não versionado):
   média: **11,29 quarteirões ≈ 52,7 min andando** (cada quarteirão = 280 s). O run
   de 80 anos em `tmp/g18_s7_80y.txt` não foi tocado.
 
+## Run final de 80 anos com trânsito físico (v4, commit 5204bb3)
+
+- **MEDIDO** (semente 7, grade 18, 10 mil Sims, físico + stress, `tmp/g18_s7_80y_v4.txt`,
+  copiado para `evidence/`): total **2.774 s (46 min)**, máximo de **106 ms/dia**
+  sem crescer, RSS máximo **493 MB**, população mínima diária **10.100**, mediana
+  3,7–4,2 min e p90 6,4–7,4 min em todos os anos, ativas às 03:00 entre 202 e 315.
+  Anos resumidos (ms/dia | mediana | p90 | ativas 03:00): ano 1: 92 | 4,2 | 7,4 | 202;
+  ano 10: 100 | 4,1 | 6,7 | 302; ano 20: 99 | 3,9 | 6,6 | 270; ano 40: 95 | 3,9 | 6,7 | 225;
+  ano 68: 90 | 3,9 | 6,7 | 206; ano 69: 91 | 4,0 | 6,7 | 220; ano 80: 91 | 3,7 | 6,4 | 227.
+- **PROJETADO / não provado**: só uma semente e esta configuração foram medidas;
+  generalizar para outras sementes ou cidades maiores é projeção. As rodadas
+  v1–v3 em `tmp/` estão superadas (a v1 morreu no ano 43; a v3 mostrava o estouro
+  de Int32 a partir do ano 69).
+- **Corrigido até aqui**: equivalência do pedestre dorminhoco (baldes = laço por
+  segundo, oráculo de conjuntos); heap com desempate (minuto, Sim, código) e
+  minuto truncado de forma consistente; segundos absolutos em Float64 (o Int32
+  estourava após 68 anos).
+- **Ressalvas**: uma única semente nos 80 anos; ônibus e caminhões não são
+  entidades; compras são calculadas, não simuladas; a carga `--stress` é de
+  teste; a tarefa a pé média de ~53 min ainda não foi explicada; resíduo de
+  visitas de 0,4%; economia congelada, com valores locais ainda não revisados
+  pelo Marlohn.
+
 ## Principal bloqueio
 
 Lacuna de fidelidade: o motor é um núcleo headless com sistemas reais

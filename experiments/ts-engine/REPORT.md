@@ -250,6 +250,47 @@ pico real concentrado: é uma consequência da arquitetura fiel por eventos, nã
 um erro. O próximo avanço de maior impacto é o transporte (capacidade viária,
 modais e entidades de veículo), não afrouxar o ciclo.
 
+### 5.1 Trânsito físico: 80 anos com 10 mil Sims (07/12/2026, commit 5204bb3)
+
+Esta é a prova de desempenho da integração física (carros e pedestres como
+entidades), separada da tabela acima, que é do motor analítico sem entidades.
+Configuração: 10 mil Sims pedidos, grade 18, semente 7, trânsito físico com
+carga `--stress` (todo adulto viaja) e pedestre "dorminhoco" ligado.
+
+**MEDIDO** (run `tmp/g18_s7_80y_v4.txt`, copiado para `evidence/`):
+
+| Ano | ms/dia | RSS máx MB | Pop. mínima | Carros/dia | Mediana min | p90 min | Ativas às 03:00 |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 92 | 493 | 10.100 | 4.358 | 4,2 | 7,4 | 202 |
+| 10 | 100 | 382 | 10.100 | 1.425 | 4,1 | 6,7 | 302 |
+| 20 | 99 | 393 | 10.100 | 1.252 | 3,9 | 6,6 | 270 |
+| 40 | 95 | 399 | 10.100 | 1.596 | 3,9 | 6,7 | 225 |
+| 68 | 90 | 403 | 10.100 | 1.315 | 3,9 | 6,7 | 206 |
+| 69 | 91 | 402 | 10.100 | 1.281 | 4,0 | 6,7 | 220 |
+| 80 | 91 | 406 | 10.100 | 1.231 | 3,7 | 6,4 | 227 |
+
+Total: **2.774 s (46 min)** para 80 anos; máximo de **106 ms/dia**, sem crescer
+com a idade da cidade; RSS máximo **493 MB**; população mínima diária
+**10.100**. Mediana 3,7–4,2 min e p90 6,4–7,4 min em todos os anos, inclusive
+do 69 ao 80 — o estouro de Int32 em 68 anos não aparece mais.
+
+**PROJETADO / ainda não provado**: os números acima valem para esta única
+semente e configuração. Outras sementes, cidades maiores ou grades menores com
+trânsito físico não foram medidas; a generalização é projeção, não medição.
+A meta de 6 h por 80 anos é uma referência de medição da SPEC, não um requisito.
+
+**Corrigido até aqui** (nesta trilha): equivalência do pedestre dorminhoco
+(baldes de despertar = laço por segundo, provada por oráculo de conjuntos);
+ordem do heap determinística por (minuto, Sim, código) e minuto truncado
+consistentemente; estouro de segundos absolutos do Int32 após 68 anos (campos
+de tempo do trânsito em Float64).
+
+**Ressalvas**: uma única semente nos 80 anos; ônibus e caminhões ainda não são
+entidades físicas; compras são calculadas, não simuladas; a carga `--stress` é
+de teste; a tarefa a pé média de ~53 min ainda não foi explicada; o resíduo de
+visitas de 0,4% segue pendente; a economia está congelada, com valores locais
+ainda não revisados pelo Marlohn.
+
 No estado final da semente 7 há 6.697 domicílios, 420 empresas e 969.980 eventos
 no histórico, com preço da comida em R$ 1,36 e 53.732 refeições estocadas. A
 pirâmide etária se mantém estável e a cidade cresce até ~15,3 mil. As rotinas
@@ -259,7 +300,7 @@ transporte, não simplificar o ciclo.
 
 ## 6. Verificação
 
-`npm test` executa 39 testes, todos aprovados em ~18 s:
+`npm test` executa 81 testes (80 aprovados, 1 pendente conhecido), em ~18 s:
 
 | Arquivo | O que garante |
 |---|---|
@@ -273,6 +314,9 @@ transporte, não simplificar o ciclo.
 | `test/routine.test.ts` | o ciclo sai → viaja → chega → trabalha → recebe; nenhum salário antes da partida ou da chegada; produção só no fim do turno; rua fechada após o planejamento cancela a viagem e o salário; refeições compradas na loja e consumidas da despensa; cidade fechada não trabalha, produz nem abastece |
 | `test/infra.test.ts` | vento varia suavemente e dentro dos limites físicos; capacidade zero atende zero; mais capacidade eleva o atendimento; esgoto não tratado polui e reduz a água potável; blecaute reduz produção e felicidade |
 | `test/tax.test.ts` | o imposto imobiliário é cobrado do proprietário pela alíquota configurada; alíquota zero não cobra nada |
+| `test/heap.test.ts` | a ordem do heap é (minuto, Sim, código), inclusive com minuto fracionário |
+| `test/ped-equivalence.test.ts` | o pedestre dorminhoco reproduz o modo por segundo: oráculo de 3 dias e comportamento de 30 dias |
+| `test/clock-overflow.test.ts` | 3 dias no dia 24.860 (além do limite de segundos do Int32) com durações normais e modos equivalentes |
 
 O teste de conservação monetária é o mais importante para a credibilidade do
 modelo: ele teria detectado o bug original em que cada setor recebia a demanda
